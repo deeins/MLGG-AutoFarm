@@ -1,0 +1,407 @@
+﻿/* ---------- 基础 ---------- */
+QWidget {
+    color: #e6edf6;
+    font-family: "Microsoft YaHei UI", "Segoe UI", sans-serif;
+    font-size: 13px;
+}
+
+QWidget#Root {
+    background: #0f141a;
+}
+
+QToolTip {
+    background: #1b2430;
+    color: #e6edf6;
+    border: 1px solid #2a3543;
+    padding: 4px 8px;
+}
+
+/* ---------- 标题栏 ---------- */
+QWidget#TitleBar {
+    background: #111820;
+    border-bottom: 1px solid #1d2632;
+}
+
+QLabel#AppTitle {
+    font-size: 15px;
+    font-weight: 600;
+    color: #e6edf6;
+}
+
+QLabel#StatusPill {
+    color: #34d399;
+    background: #10241d;
+    border-radius: 11px;
+    padding: 4px 12px;
+    font-size: 12px;
+}
+
+QLabel#StatusPill[state="paused"] {
+    color: #fbbf24;
+    background: #2a2312;
+}
+
+QLabel#StatusPill[state="off"] {
+    color: #8b9bb0;
+    background: #1a222c;
+}
+
+QToolButton#WinBtn {
+    color: #8b9bb0;
+    background: transparent;
+    border: none;
+    border-radius: 6px;
+    font-size: 14px;
+    min-width: 30px;
+    min-height: 30px;
+}
+
+QToolButton#WinBtn:hover {
+    background: #1f2833;
+    color: #ffffff;
+}
+
+QToolButton#WinBtn[danger="true"]:hover {
+    background: #7f1d1d;
+    color: #ffffff;
+}
+
+/* ---------- 左侧导航 ---------- */
+QWidget#Nav {
+    background: #111820;
+    border-right: 1px solid #1d2632;
+}
+
+QLabel#NavTitle {
+    color: #6f7f93;
+    font-size: 11px;
+    letter-spacing: 2px;
+    padding: 4px 8px 8px 8px;
+}
+
+QPushButton#NavItem {
+    color: #c3cfdd;
+    background: transparent;
+    border: none;
+    border-radius: 8px;
+    text-align: left;
+    padding: 9px 12px;
+    font-size: 13px;
+}
+
+QPushButton#NavItem:hover {
+    background: #1a222c;
+}
+
+QPushButton#NavItem:checked {
+    background: #1b2a41;
+    color: #ffffff;
+}
+
+/* ---------- 内容区 ---------- */
+QScrollArea#Content {
+    background: #0f141a;
+    border: none;
+}
+
+QWidget#Page {
+    background: #0f141a;
+}
+
+QLabel#PageTitle {
+    font-size: 20px;
+    font-weight: 600;
+    color: #ffffff;
+}
+
+QWidget#Card {
+    background: #141b24;
+    border: 1px solid #1f2836;
+    border-radius: 12px;
+}
+
+QLabel#CardTitle {
+    color: #7f90a6;
+    font-size: 12px;
+    font-weight: 600;
+}
+
+QLabel#FieldLabel {
+    color: #c3cfdd;
+    font-size: 13px;
+}
+
+QLabel#Muted {
+    color: #8b9bb0;
+    font-size: 12px;
+}
+
+/* ---------- 页签 ---------- */
+QPushButton#Tab {
+    color: #9fb0c4;
+    background: #18212c;
+    border: 1px solid #222d3a;
+    border-radius: 8px;
+    padding: 7px 18px;
+    font-size: 13px;
+}
+
+QPushButton#Tab:hover {
+    color: #ffffff;
+    background: #1e2833;
+}
+
+QPushButton#Tab:checked {
+    color: #ffffff;
+    background: #1d3a63;
+    border-color: #2f5c9e;
+}
+
+QPushButton#SubTab {
+    color: #93a3b7;
+    background: transparent;
+    border: 1px solid #222d3a;
+    border-radius: 6px;
+    padding: 4px 12px;
+    font-size: 12px;
+}
+
+QPushButton#SubTab:hover {
+    color: #ffffff;
+}
+
+QPushButton#SubTab:checked {
+    color: #ffffff;
+    background: #1b2a41;
+    border-color: #2f5c9e;
+}
+
+/* ---------- 商品行 ---------- */
+QScrollArea#ItemScroll {
+    background: transparent;
+    border: none;
+}
+
+QWidget#ItemRow {
+    background: transparent;
+    border-radius: 6px;
+}
+
+QWidget#ItemRow:hover {
+    background: #18212c;
+}
+
+QLabel#ItemName {
+    color: #e6edf6;
+    font-size: 13px;
+}
+
+QToolButton#MiniBtn {
+    color: #7f90a6;
+    background: transparent;
+    border: none;
+    border-radius: 4px;
+    font-size: 11px;
+    min-width: 20px;
+    min-height: 20px;
+}
+
+QToolButton#MiniBtn:hover {
+    color: #ffffff;
+    background: #222d3a;
+}
+
+QToolButton#MiniBtn:disabled {
+    color: #3b4655;
+}
+
+/* ---------- 输入控件 ---------- */
+QSpinBox, QComboBox {
+    background: #0f1620;
+    color: #e6edf6;
+    border: 1px solid #26303d;
+    border-radius: 6px;
+    padding: 4px 8px;
+    font-size: 13px;
+    min-height: 20px;
+}
+
+QSpinBox:focus, QComboBox:focus {
+    border-color: #3b82f6;
+}
+
+QComboBox::drop-down {
+    border: none;
+    width: 18px;
+}
+
+QComboBox QAbstractItemView {
+    background: #141b24;
+    color: #e6edf6;
+    border: 1px solid #26303d;
+    selection-background-color: #1d3a63;
+    outline: none;
+}
+
+QCheckBox {
+    color: #c3cfdd;
+    font-size: 12px;
+    spacing: 6px;
+}
+
+QCheckBox::indicator {
+    width: 15px;
+    height: 15px;
+    border-radius: 4px;
+    border: 1px solid #33404f;
+    background: #0f1620;
+}
+
+QCheckBox::indicator:checked {
+    background: #3b82f6;
+    border-color: #3b82f6;
+}
+
+/* ---------- 底部栏 ---------- */
+QWidget#BottomBar {
+    background: #111820;
+    border-top: 1px solid #1d2632;
+}
+
+QLabel#BottomLabel {
+    color: #8b9bb0;
+    font-size: 12px;
+}
+
+QPushButton#Primary {
+    background: #3b82f6;
+    color: #ffffff;
+    border: none;
+    border-radius: 8px;
+    font-size: 13px;
+}
+
+QPushButton#Primary:hover {
+    background: #4b8ef7;
+}
+
+QPushButton#Primary:pressed {
+    background: #2f6fd8;
+}
+
+/* ---------- 滚动条 ---------- */
+QScrollBar:vertical {
+    background: transparent;
+    width: 10px;
+    margin: 2px;
+}
+
+QScrollBar::handle:vertical {
+    background: #2a3543;
+    border-radius: 4px;
+    min-height: 30px;
+}
+
+QScrollBar::handle:vertical:hover {
+    background: #374558;
+}
+
+QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical,
+QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {
+    background: transparent;
+    height: 0;
+}
+
+/* ---------- 修正：滚动区域视口与 SpinBox 内部输入框 ---------- */
+QScrollArea#ItemScroll > QWidget > QWidget {
+    background: transparent;
+}
+
+QScrollArea#ItemScroll > QWidget {
+    background: transparent;
+}
+
+QSpinBox QLineEdit {
+    background: transparent;
+    color: #e6edf6;
+    border: none;
+    selection-background-color: #1d3a63;
+}
+
+QSpinBox::up-button, QSpinBox::down-button { width: 0px; border: none; background: transparent; }
+/* ---------- 表头 ---------- */
+QWidget#ItemHead {
+    background: transparent;
+    border-bottom: 1px solid #1d2632;
+}
+
+/* ---------- SpinBox 上下按钮与输入区一致 ---------- */
+
+
+/* ---------- 次要按钮 ---------- */
+QPushButton#Ghost {
+    background: #1a222c;
+    color: #c3cfdd;
+    border: 1px solid #26303d;
+    border-radius: 8px;
+    font-size: 13px;
+}
+
+QPushButton#Ghost:hover {
+    background: #222d3a;
+    color: #ffffff;
+}
+
+QPushButton#Ghost:disabled {
+    color: #4b5869;
+    border-color: #1f2836;
+}
+
+/* ---------- 小号复选框（启用开关） ---------- */
+QCheckBox#Tiny::indicator {
+    width: 14px;
+    height: 14px;
+    border-radius: 4px;
+    border: 1px solid #33404f;
+    background: #0f1620;
+}
+
+QCheckBox#Tiny::indicator:checked {
+    background: #3b82f6;
+    border-color: #3b82f6;
+}
+
+QCheckBox#Tiny {
+    spacing: 0px;
+}
+
+/* ---------- 属性备注 ---------- */
+QLabel#Note {
+    color: #6f8ba8;
+    font-size: 11px;
+    background: #16202b;
+    border: 1px solid #22303f;
+    border-radius: 4px;
+    padding: 1px 6px;
+}
+
+/* ---------- 拖动柄 ---------- */
+QLabel#Handle {
+    color: #4d6076;
+    font-size: 13px;
+    padding: 0px 2px;
+}
+
+QLabel#Handle:hover {
+    color: #8fb3d9;
+}
+
+/* ---------- 说明文字 ---------- */
+QLabel#Hint {
+    color: #7f93a8;
+    font-size: 12px;
+    background: #131b24;
+    border: 1px solid #1e2833;
+    border-radius: 8px;
+    padding: 8px 12px;
+}

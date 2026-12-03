@@ -1,0 +1,50 @@
+# 构建产物
+bin/
+obj/
+build/
+dist/
+stage2/
+
+# 依赖（自行下载，见 plugin/libs/README.md）
+plugin/libs/*.dll
+!plugin/libs/.gitkeep
+
+# 运行时生成（部署到游戏目录后会出现在插件目录里）
+*.log
+status.json
+status.txt
+armed.txt
+pause.txt
+current_buttons.txt
+current_texts.txt
+ui_dump.txt
+census.txt
+controller_dump.txt
+area_dialog.log
+shop_exec.log
+actions.log
+inspect.txt
+inspect_out.txt
+
+# 部署后的配置与脚本副本（源文件在 config-sample/ 与 script/）
+/config.json
+/rules.txt
+/logic.lua
+
+# 保留示例与源码
+!config-sample/config.json
+!config-sample/rules.txt
+!script/logic.lua
+
+# IDE / 系统
+.vs/
+.vscode/
+.idea/
+*.user
+*.suo
+Thumbs.db
+desktop.ini
+
+# Python
+__pycache__/
+*.pyc
