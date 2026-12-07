@@ -130,12 +130,16 @@ if (-not (Test-Path $dist))  { Fail "安装包不完整：找不到 $dist（请�
 if (-not (Test-Path $exe))   { Fail '安装包不完整：找不到 AutoFarmConfigurator.exe' }
 if (-not (Test-Path (Join-Path $dist 'MLGG.AutoFarm.dll'))) { Fail '安装包不完整：bot\dist 里没有 MLGG.AutoFarm.dll' }
 
+$explicitGameDir = [bool]$GameDir
 if (-not $GameDir) { $GameDir = Find-GameDir }
 if (-not $GameDir) {
     Fail @'
 找不到游戏目录。请手动指定，例如：
   .\install.bat -GameDir "X:\SteamLibrary\steamapps\common\マブラヴ ガールズガーデン"
 '@
+}
+if ($explicitGameDir -and -not (Test-Path (Join-Path $GameDir 'muv_luv_girlsgarden_cl_Data'))) {
+    Fail "你指定的目录里没有 muv_luv_girlsgarden_cl_Data：$GameDir（不是这个游戏的根目录？）"
 }
 if (-not (Test-Path (Join-Path $GameDir 'muv_luv_girlsgarden_cl_Data'))) {
     Write-Host "  注意：$GameDir 里没看到 muv_luv_girlsgarden_cl_Data，请确认没选错目录" -ForegroundColor Yellow

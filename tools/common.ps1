@@ -98,6 +98,22 @@ function Resolve-GameDir {
     return $null
 }
 
+# -GameDir 是用户显式指定的目录时，必须严格使用它：
+# 不能因为校验不过就静默回退到 Steam 扫描出来的"另一个游戏"，否则会改错环境。
+function Resolve-ExplicitGameDir {
+    param(
+        [string]$Path,
+        [string]$Who = '本工具'
+    )
+    if (-not $Path) { throw "$Who：内部错误，Path 为空" }
+    if (-not (Test-Path -LiteralPath $Path)) { throw "$Who：指定的游戏目录不存在：$Path" }
+    $p = (Resolve-Path -LiteralPath $Path).Path
+    if (-not (Test-Path (Join-Path $p 'BepInEx'))) {
+        throw "$Who：$p 里没有 BepInEx\，不是游戏根目录（或还没装 BepInEx）"
+    }
+    return $p
+}
+
 function Resolve-QtDir {
     param([string]$Hint)
 

@@ -47,7 +47,12 @@ function Step([string]$m) { Write-Host ''; Write-Host "== $m" -ForegroundColor C
 function Info([string]$m) { Write-Host "   $m" -ForegroundColor DarkGray }
 function Good([string]$m) { Write-Host "   $m" -ForegroundColor Green }
 function Warn([string]$m) { Write-Host "   ! $m" -ForegroundColor Yellow }
-function Die([string]$m) { throw "发布失败：$m" }
+function Die([string]$m) {
+    Write-Host ''
+    Write-Host "发布失败：$m" -ForegroundColor Red
+    Write-Host ''
+    exit 1
+}
 
 # 从已组装好的目录里读出内置 BepInEx 的摘要（没有内置就返回 $null）
 function Get-BepInfo([string]$AppDir) {
@@ -220,7 +225,12 @@ if ($DataOnly) {
 } elseif (-not $SkipBuild) {
     Step '1/6 编译 C# 插件'
     if (-not (Get-Command dotnet -ErrorAction SilentlyContinue)) { Die '找不到 dotnet CLI' }
-    $GameDir = Resolve-GameDir -Hint $GameDir -RepoRoot $root
+    if ($GameDir) {
+        try { $GameDir = Resolve-ExplicitGameDir -Path $GameDir -Who 'release' }
+        catch { Die $_.Exception.Message }
+    } else {
+        $GameDir = Resolve-GameDir -RepoRoot $root
+    }
     if (-not $GameDir) {
         Die '找不到游戏目录（编译插件要引用游戏里的 BepInEx/Interop 程序集）。用 -GameDir 指定，或设置环境变量 MLGG_GAME_DIR。'
     }

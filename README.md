@@ -54,6 +54,37 @@ pwsh -File tools\release.ps1
 pwsh -File tools\sync_to_repo.ps1 -Target E:\work\OtherWork\MLGG-AutoFarm
 ```
 
+### 首次上手（克隆之后）
+
+1. 游戏里先装一次 **BepInEx 6 IL2CPP (x64)**（装完就不用再管）。
+2. 把插件目录接到本仓库——在 `BepInEx\plugins` 下建一个**目录联接**指向本仓库的 `bot\dist`：
+
+   ```powershell
+   pwsh -File tools\switch_plugin.ps1 -Mode dev
+   ```
+
+   这一步是热加载的来源：插件的 `logic.lua` / `rules.txt` / `config.json`
+   和配置器读写的是**同一份**，改完 1 秒内生效，不用重装、不用重启。
+3. 随时看当前加载的是哪一份、有哪些可切换目标：
+
+   ```powershell
+   pwsh -File tools\switch_plugin.ps1 -List
+   ```
+
+4. 改完 C# 要重新编译并部署（游戏运行时会锁 DLL，先退游戏）：
+
+   ```powershell
+   dotnet build bot\AutoFarm\AutoFarm.csproj -c Release -o bot\stage2
+   Copy-Item bot\stage2\*.dll bot\dist -Force     # 或跑 bot\tools\deploy_enable.ps1（等游戏退出后部署）
+   ```
+
+开发版和正式版可以**共存**：`dist\release\MLGG-AutoFarm-v*\AutoFarm\bot\dist` 想留几份都行，
+`-List` 会全部列出来，`-Mode release -ReleaseDir <目录>` 切到指定版本。切换只改联接指向，
+不复制任何文件，所以两份数据不会互相污染。
+
+> 游戏不在默认位置、自动探测不到时，加 `-GameDir "X:\...\游戏根目录"`（显式指定后不会再自动猜，
+> 指错了会直接报错，避免误改别的游戏）。
+
 打包细节、图标怎么换、"不给源码"能做到什么程度：见 **[RELEASE.md](RELEASE.md)**。
 
 ## 目录结构

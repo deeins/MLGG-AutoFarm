@@ -105,6 +105,11 @@
 - 发布包内置 `BepInEx\unity-libs`（Unity 基础库，9.1MB）：BepInEx 首启本需联网从
   unity.bepinex.dev 下载，带上后可离线首启；安装脚本在目标缺这一层时自动补装，
   `interop` 仍按当前游戏版本本地生成（不打包）
+- `tools\switch_plugin.ps1` 增加 `-List`（看当前指向与所有可切换版本），
+  并补成"新克隆首次接入"也能直接用；README 增加首次上手步骤
+- 显式 `-GameDir` 不再静默回退到 Steam 扫描：指错目录直接报错，避免改到别的游戏
+  （`release` / `make_bepinex_bundle` / `install` 同步这个语义）
+- 脚本失败改为红字退出，不再打印 PowerShell 堆栈
 - 配置器加入应用图标与版本信息，改为 GUI 子系统（不再弹控制台窗口）
 - 安装/卸载改为目录联接（junction），配置器与插件共用同一份 `config.json`
 

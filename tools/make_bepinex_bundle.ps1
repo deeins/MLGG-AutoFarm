@@ -33,7 +33,12 @@ function Step([string]$m) { Write-Host ''; Write-Host "== $m" -ForegroundColor C
 function Info([string]$m) { Write-Host "   $m" -ForegroundColor DarkGray }
 function Good([string]$m) { Write-Host "   $m" -ForegroundColor Green }
 function Warn([string]$m) { Write-Host "   ! $m" -ForegroundColor Yellow }
-function Die([string]$m) { throw "生成 BepInEx 包失败：$m" }
+function Die([string]$m) {
+    Write-Host ''
+    Write-Host "生成 BepInEx 包失败：$m" -ForegroundColor Red
+    Write-Host ''
+    exit 1
+}
 
 function Test-BepInEx6([string]$p) {
     return (Test-Path (Join-Path $p 'BepInEx\core\BepInEx.Core.dll'))
@@ -56,7 +61,11 @@ if ($FromZip) {
     }
     if (-not $src) { Die '压缩包里没找到 winhttp.dll + BepInEx\core\BepInEx.Core.dll，确认下是不是 BepInEx 6 IL2CPP x64 包' }
 } else {
-    if (-not $GameDir) { $GameDir = Resolve-GameDir -RepoRoot $root }
+    if ($GameDir) {
+        $GameDir = Resolve-ExplicitGameDir -Path $GameDir -Who 'make_bepinex_bundle'
+    } else {
+        $GameDir = Resolve-GameDir -RepoRoot $root
+    }
     if (-not $GameDir) { Die '找不到游戏目录，用 -GameDir 指定（或 -FromZip 指定官方压缩包）' }
     $src = $GameDir
 }

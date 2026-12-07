@@ -122,7 +122,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File AutoFarm\bot\tools\sync_scri
 游戏不会有反应（这是最容易踩的坑：两份数据长得一模一样，但联接只指向其中一份）。
 
 `switch_plugin.ps1` 会先检查游戏是否在运行——运行中切换会让状态文件分叉到两个目录，
-所以默认拒绝，确实要切加 `-Force`。
+所以默认拒绝，确实要切加 `-Force`。加 `-List` 可以随时查看当前指向和所有可切换版本
+（开发目录 + `dist\release` 下的每份发布包）。
 
 ### 内置 BepInEx 是怎么回事
 
