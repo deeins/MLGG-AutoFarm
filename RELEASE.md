@@ -284,6 +284,10 @@ pwsh -File tools\release.ps1 -VcVars "C:\...\VC\Auxiliary\Build\vcvars64.bat"
 ```
 
 - `dotnet build` 单独用时，找不到游戏目录会直接报错并提示上面两种写法（`AutoFarm.csproj` 里有 `CheckGameDir`）。
+- **仓库根不是靠脚本位置猜的**：所有脚本（`tools\*.ps1`、`ui\QtConfigurator\mkres.ps1`、
+  `tools\gen_icon.py`）都用「向上找同时含 `VERSION` 和 `bot\` 的目录」定位项目根
+  （`tools\common.ps1` 的 `Get-RepoRoot`），所以把脚本整体挪到别的目录名/层级也能用。
+  显式传 `-GameDir` 时也不会静默回退到 Steam 扫描结果，避免改错游戏。
 - 配置器构建的探测在 `ui\QtConfigurator\env.bat`，`build.bat` / `deploy_qt.bat` / `run*.bat` 都走它。
 - `bot\tools\*.ps1`、`research\*.ps1` 通过 `tools\common.ps1` 复用同一套探测。
 - 批处理文件必须是 **CRLF** 换行（LF 会让 cmd 把 `%~dp0`、`goto :label` 解析错）；脚本里已经统一。

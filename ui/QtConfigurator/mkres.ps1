@@ -20,7 +20,16 @@ param(
 
 $ErrorActionPreference = 'Stop'
 
-$repo   = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)   # tool/
+# Locate the repo root by marker file (VERSION), not by this script's depth.
+$repo = $PSScriptRoot
+while ($repo -and -not (Test-Path (Join-Path $repo 'VERSION'))) {
+    $parent = Split-Path -Parent $repo
+    if (-not $parent -or $parent -eq $repo) { break }
+    $repo = $parent
+}
+if (-not (Test-Path (Join-Path $repo 'VERSION'))) {
+    throw "repo root not found (no VERSION above $PSScriptRoot)"
+}
 $assets = Join-Path $repo 'assets'
 if (-not $IconPath) { $IconPath = Join-Path $assets 'app.ico' }
 

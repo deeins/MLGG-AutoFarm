@@ -1,5 +1,5 @@
 {
-    "activeDungeon": "maze",
+    "activeDungeon": "battle",
     "dungeons": [
         {
             "enabled": true,

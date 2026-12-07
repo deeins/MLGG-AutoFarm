@@ -110,6 +110,9 @@
 - 显式 `-GameDir` 不再静默回退到 Steam 扫描：指错目录直接报错，避免改到别的游戏
   （`release` / `make_bepinex_bundle` / `install` 同步这个语义）
 - 脚本失败改为红字退出，不再打印 PowerShell 堆栈
+- 工具脚本不再依赖 `tools\` 这一层：仓库根改为按 `VERSION` + `bot\` 标记向上查找
+  （`release` / `make_bepinex_bundle` / `switch_plugin` / `sync_to_repo` / `mkres` / `gen_icon`），
+  脚本整体换目录名或层级也能工作
 - 配置器加入应用图标与版本信息，改为 GUI 子系统（不再弹控制台窗口）
 - 安装/卸载改为目录联接（junction），配置器与插件共用同一份 `config.json`
 

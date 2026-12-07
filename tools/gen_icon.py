@@ -13,7 +13,19 @@ import os
 
 from PIL import Image, ImageDraw, ImageFilter, ImageOps
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+def _repo_root(start):
+    """从脚本位置向上找仓库根（含 VERSION 和 bot/），不依赖 tools/ 这一层。"""
+    d = os.path.abspath(start)
+    while True:
+        if os.path.isfile(os.path.join(d, "VERSION")) and os.path.isdir(os.path.join(d, "bot")):
+            return d
+        parent = os.path.dirname(d)
+        if parent == d:
+            raise SystemExit("找不到项目根目录（含 VERSION 和 bot/）：从 %s 向上查找失败" % start)
+        d = parent
+
+
+ROOT = _repo_root(os.path.dirname(os.path.abspath(__file__)))
 ASSETS = os.path.join(ROOT, "assets")
 
 S = 1024          # 超采样画布，最后缩到各尺寸，边缘才平滑

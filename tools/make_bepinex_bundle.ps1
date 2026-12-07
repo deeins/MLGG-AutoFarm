@@ -25,8 +25,9 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$root = Split-Path -Parent $PSScriptRoot
 . (Join-Path $PSScriptRoot 'common.ps1')
+# 仓库根用标记定位（VERSION + bot\），不依赖脚本自己所在的目录层级/名字
+$root = Get-RepoRoot -StartPath $PSScriptRoot
 if (-not $OutDir) { $OutDir = Join-Path $root 'third_party\bepinex' }
 
 function Step([string]$m) { Write-Host ''; Write-Host "== $m" -ForegroundColor Cyan }
