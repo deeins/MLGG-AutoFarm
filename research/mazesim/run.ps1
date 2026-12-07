@@ -1,4 +1,4 @@
-# ASCII-only: concatenate stub + logic.lua + driver into one chunk and run it
+﻿# ASCII-only: concatenate stub + logic.lua + driver into one chunk and run it
 # through the bundled MoonSharp host (soft sandbox has no dofile/load).
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)   # tool/

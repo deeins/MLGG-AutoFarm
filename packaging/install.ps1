@@ -148,6 +148,18 @@ Write-Host '== 检查 BepInEx ==' -ForegroundColor Cyan
 $needBepInEx = $false
 if (Test-BepInEx6 $GameDir) {
     Write-Host '  已安装 BepInEx 6，保持不动' -ForegroundColor Green
+    # 本包若带了 unity-libs 而游戏里没有（例如之前用的是轻量包/自己装的干净 BepInEx），
+    # 补上这一份，首次启动就不需要联网去 unity.bepinex.dev 下载。
+    $libSrc = Join-Path $bepBundle 'BepInEx\unity-libs'
+    $libDst = Join-Path $GameDir 'BepInEx\unity-libs'
+    if ((Test-Path $libSrc) -and -not (Test-Path $libDst)) {
+        if ($DryRun) {
+            Write-Host '  [DryRun] 将补装内置的 BepInEx\unity-libs（首启免联网）' -ForegroundColor Yellow
+        } else {
+            Copy-Item -LiteralPath $libSrc -Destination (Join-Path $GameDir 'BepInEx\unity-libs') -Recurse -Force
+            Write-Host '  已补装 BepInEx\unity-libs（首启免联网下载）' -ForegroundColor Green
+        }
+    }
 } elseif (Test-BepInEx5 $GameDir) {
     Fail @'
 检测到游戏里装的是 BepInEx 5.x（Mono 版），不能用于这个游戏。

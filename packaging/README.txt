@@ -33,8 +33,10 @@ winhttp.dll、doorstop_config.ini、.doorstop_version 和 BepInEx 目录再安�
      - 在 BepInEx\plugins 下建立指向 AutoFarm\bot\dist 的目录联接；
      - 建一个桌面快捷方式。
 3. 从 Steam 正常启动游戏。
-   ★ 第一次启动会比较慢：BepInEx 要现场生成 interop 适配层（约 180MB），
+   ★ 第一次启动会比较慢：BepInEx 要在本机生成 interop 适配层（约 180MB），
      可能白屏 / 卡 1-3 分钟，属正常现象，之后每次启动就很快了。
+   ★ 这一步不需要联网：生成 interop 用的 Unity 基础库（BepInEx\unity-libs）
+     已经随包带上了。如果之前用的是轻量包、游戏里缺这一层，安装脚本会自动补。
 4. 游戏进标题后，打开桌面「AutoFarm 配置器」，状态栏显示「已停止」即表示
    插件加载成功；点「开始」才真正接管操作。
 
@@ -77,6 +79,7 @@ AutoFarm\
       winhttp.dll            Unity Doorstop（把 .NET 运行时注入游戏）
       doorstop_config.ini
       BepInEx\core\          BepInEx 框架
+      BepInEx\unity-libs\    Unity 基础库（生成 interop 用，随包免得首启联网）
       dotnet\                BepInEx 用的 .NET 运行时
   bot\dist\                  插件运行数据
       MLGG.AutoFarm.dll      BepInEx 插件本体
@@ -90,8 +93,9 @@ AutoFarm\
       shared\ maze\ battle\  各功能模块
   bot\tools\sync_scripts.ps1 改完模块后重新合成 dist\logic.lua
 
-注意：BepInEx 第一次跑完会在游戏根目录的 BepInEx\ 下生成 interop\（约 180MB）
-和 unity-libs\，这些是运行时产物，不属于安装包，升级/卸载时不用管。
+注意：BepInEx 第一次跑完会在游戏根目录的 BepInEx\ 下生成 interop\（约 180MB），
+这是按当前游戏版本在本机现场生成的，不属于安装包；unity-libs\ 已经随包带上，
+不需要联网下载。升级/卸载时不用手动管这两个目录。
 
 
 六、常见问题
@@ -109,7 +113,15 @@ Q: 游戏里没反应，状态栏一直是「已停止」？
       有 → 配置器里没点「开始」。
 
 Q: 第一次启动游戏卡白屏 / 很久才进去？
-   A: BepInEx 在生成 interop，等 1-3 分钟即可，之后正常。
+   A: BepInEx 在生成 interop，等 1-3 分钟即可，之后正常；这一步不需要联网。
+
+Q: 没网能装能用吗？
+   A: 能。安装包已经带了 BepInEx 和生成 interop 所需的 Unity 基础库，
+      装完直接进游戏即可（首启只是本地计算慢一点）。
+
+Q: 以前装过轻量版 / 自己装过干净的 BepInEx，还要联网吗？
+   A: 不用。安装脚本检测到 BepInEx 已存在时会保持不动，但发现缺
+      BepInEx\unity-libs 会自动补上这一层。
 
 Q: 提示 DLL 被占用 / 覆盖不了？
    A: 游戏运行时会锁住 MLGG.AutoFarm.dll，更新前先完全退出游戏。

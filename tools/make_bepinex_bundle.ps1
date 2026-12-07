@@ -20,7 +20,8 @@
 param(
     [string]$GameDir,
     [string]$FromZip,
-    [string]$OutDir
+    [string]$OutDir,
+    [switch]$SkipUnityLibs
 )
 
 $ErrorActionPreference = 'Stop'
@@ -90,6 +91,32 @@ if ((Test-Path $patchers) -and (Get-ChildItem $patchers -File -Recurse -ErrorAct
     Copy-Item -LiteralPath $patchers -Destination (Join-Path $OutDir 'BepInEx\patchers') -Recurse -Force
 }
 
+# Unity 基础库：BepInEx 首次启动本来要从 https://unity.bepinex.dev 下载
+# （<Unity 版本>.zip，约 2.3MB，解压出 71 个 UnityEngine.*.dll）再生成 interop。
+# 一起带上，玩家首启就不需要联网，也不会卡在下载失败。
+$unityLibsCopied = $false
+$unityLibNote = ''
+$unityLibCredit = ''
+if (-not $SkipUnityLibs) {
+    $unityLibs = Join-Path $src 'BepInEx\unity-libs'
+    if (Test-Path $unityLibs) {
+        Copy-Item -LiteralPath $unityLibs -Destination (Join-Path $OutDir 'BepInEx\unity-libs') -Recurse -Force
+        $uc = @(Get-ChildItem (Join-Path $OutDir 'BepInEx\unity-libs') -File)
+        $unityLibsCopied = $true
+        Info ("Unity 基础库：{0} 个文件，{1:N1} MB（首启无需联网下载）" -f $uc.Count, (($uc | Measure-Object Length -Sum).Sum / 1MB))
+        $unityLibNote = '  BepInEx\unity-libs\    Unity engine reference assemblies for interop'
+        $unityLibCredit = @"
+Unity engine reference assemblies in BepInEx\unity-libs are Copyright (c) Unity
+Technologies. They are normally downloaded by BepInEx from
+https://unity.bepinex.dev on first launch and are included here so that the
+first launch can run offline. They are only consumed by BepInEx to generate
+interop assemblies for this game.
+"@
+    } else {
+        Warn '源里没有 BepInEx\unity-libs（游戏至少启动过一次才会生成）；本次不内置，玩家首启需要联网下载'
+    }
+}
+
 # .NET 运行时（BepInEx 6 IL2CPP 必需，66MB）
 Copy-Item -LiteralPath (Join-Path $src 'dotnet') -Destination (Join-Path $OutDir 'dotnet') -Recurse -Force
 
@@ -128,14 +155,16 @@ What is included (the minimum needed to load plugins):
   BepInEx\core\          BepInEx 6 IL2CPP framework
   BepInEx\config\BepInEx.cfg   framework defaults
   dotnet\                .NET runtime used by BepInEx
+$unityLibNote
 
-What is NOT included (generated on first game launch, ~180 MB):
+What is NOT included (generated locally on first game launch, ~180 MB):
   BepInEx\interop\       per-game IL2CPP interop assemblies
-  BepInEx\unity-libs\    per-game Unity assemblies
   BepInEx\cache\  BepInEx\plugins\  logs
 
 If you already have BepInEx installed, the installer will not touch it.
 Regenerate this folder with: tools\make_bepinex_bundle.ps1
+
+$unityLibCredit
 "@
 [System.IO.File]::WriteAllText((Join-Path $OutDir 'NOTICE.txt'), $notice, (New-Object System.Text.UTF8Encoding($false)))
 [System.IO.File]::WriteAllText((Join-Path $OutDir 'VERSION'), "$beVersion`r`n", (New-Object System.Text.UTF8Encoding($false)))
@@ -148,15 +177,24 @@ $missing = @($must | Where-Object { -not (Test-Path (Join-Path $OutDir $_)) })
 if ($missing.Count -gt 0) { Die ("缺少: " + ($missing -join ', ')) }
 
 $forbidden = Get-ChildItem -LiteralPath $OutDir -Recurse -ErrorAction SilentlyContinue |
-             Where-Object { $_.FullName -match '\\(interop|unity-libs|cache|plugins|logs?)\\' -or $_.Name -like '*.log' }
+             Where-Object { $_.FullName -match '\\(interop|cache|plugins|logs?)\\' -or $_.Name -like '*.log' }
 if ($forbidden) {
     $forbidden | Select-Object -First 5 | ForEach-Object { Warn "不该复制：$($_.FullName)" }
     Die '混进了运行期生成/用户数据目录'
 }
 
+if ($unityLibsCopied) {
+    $dllCount = @(Get-ChildItem (Join-Path $OutDir 'BepInEx\unity-libs') -Filter *.dll).Count
+    if ($dllCount -lt 50) { Die "unity-libs 不完整（只有 $dllCount 个 dll）" }
+    Good ("unity-libs {0} 个 dll" -f $dllCount)
+}
+
 $files = Get-ChildItem -LiteralPath $OutDir -Recurse -File
 $size = ($files | Measure-Object Length -Sum).Sum
+$libSize = 0
+if ($unityLibsCopied) { $libSize = ((Get-ChildItem (Join-Path $OutDir 'BepInEx\unity-libs') -File | Measure-Object Length -Sum).Sum) }
 Good ("{0} 个文件，{1:N1} MB（BepInEx {2} / Doorstop {3}）" -f $files.Count, ($size / 1MB), $beVersion, $doorstop)
+if ($unityLibsCopied) { Info ("其中 unity-libs {0:N1} MB；interop 仍由玩家首启本地生成" -f ($libSize / 1MB)) }
 if ($tmp) { Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue }
 Write-Host ''
 Write-Host "已生成：$OutDir" -ForegroundColor Green

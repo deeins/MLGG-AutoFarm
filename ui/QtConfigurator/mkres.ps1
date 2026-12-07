@@ -1,4 +1,4 @@
-# Build-time Windows resources for AutoFarmConfigurator:
+﻿# Build-time Windows resources for AutoFarmConfigurator:
 #   <OutDir>\app.rc        - ICON + VERSIONINFO (exe file icon, version tab in Explorer)
 #   <OutDir>\app.ico       - copy of the icon (keeps rc.exe on an ASCII-safe cwd)
 #   <OutDir>\app.png       - 512px icon for the Qt window/taskbar icon

@@ -1,4 +1,4 @@
-# Sync tool/rules.txt -> bot/dist/rules.txt with validation + backup.
+﻿# Sync tool/rules.txt -> bot/dist/rules.txt with validation + backup.
 # Why: dist/rules.txt was once truncated to 1 byte and the engine silently ran
 # with 0 rules (status.txt: rules=0, actions=0) for ~47 minutes.
 # The engine (Rules.cs) ignores unknown keys and bad numbers, and an empty file

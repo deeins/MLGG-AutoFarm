@@ -129,12 +129,17 @@ powershell -NoProfile -ExecutionPolicy Bypass -File AutoFarm\bot\tools\sync_scri
 玩家最容易卡住的一步就是"先装 BepInEx 6 IL2CPP"，所以包里直接带了一份：
 
 - 内容：`winhttp.dll` + `doorstop_config.ini` + `.doorstop_version` + `BepInEx\core`
-  + `BepInEx\config\BepInEx.cfg` + `dotnet\`，**不含** `BepInEx\interop`、
-  `unity-libs`、`cache`、`plugins`、日志——这些是首次启动游戏时本地生成/用户自己的，
-  合计 180MB 左右，打了纯属浪费（而且 interop 必须按当前游戏版本现场生成）。
-- 体积：72MB 原始，zip 里大约 +33MB（总包 ~45MB）。
+  + `BepInEx\config\BepInEx.cfg` + `dotnet\` + `BepInEx\unity-libs\`，
+  **不含** `BepInEx\interop`、`cache`、`plugins`、日志。
+- 为什么带 `unity-libs`：BepInEx 6 IL2CPP 首次启动要生成 interop，而生成它需要
+  "Unity 基础库"——正常流程是从 `https://unity.bepinex.dev` 下载
+  `<Unity 版本>.zip`（本作是 `6000.0.59.zip`，2.3MB → 71 个 `UnityEngine.*.dll`）。
+  不带的话，玩家首启必须有网而且能连上那个域名，否则 BepInEx 起不来。
+  **interop 本身（180MB）仍然必须本地生成**：它是按当前游戏程序集现场反编译出来的，
+  版本一变就失效，所以永远不打包。
+- 体积：81MB 原始（其中 unity-libs 9.1MB），zip 里大约 +37MB（总包 ~49MB）。
 - 行为：`install.ps1` 先检测
-  - 已有 BepInEx 6 → **完全不动**（不会覆盖你的版本）；
+  - 已有 BepInEx 6 → 本体**完全不动**；只在缺 `BepInEx\unity-libs` 时补这一层；
   - 检测到 BepInEx 5.x → 拒绝安装并提示先清理（5 和 6 不能共存）；
   - 什么都没有 → 复制内置的那份，并写 `AutoFarm\.bepinex-installed.json` 记录版本和路径。
 - 卸载：有记录文件才回滚；回滚前会检查 `BepInEx\plugins` / `BepInEx\config` 里
@@ -145,6 +150,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File AutoFarm\bot\tools\sync_scri
 > 许可：BepInEx 是 LGPL-2.1，允许随包分发，但必须附带许可证并指明来源。
 > 仓库里放 `third_party\LGPL-2.1.txt`（来自 gnu.org 的全文），打包时会复制成
 > `bepinex\LICENSE`，同目录 `NOTICE.txt` 写明版本和上游地址。
+> `unity-libs` 里是 Unity 引擎的引用程序集（© Unity Technologies），
+> 原本由 BepInEx 在首启时下载；随包分发只为让首启离线可跑，`NOTICE.txt` 里也写了来源。
 
 生成/更新这份内置包：
 

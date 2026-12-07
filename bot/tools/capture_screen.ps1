@@ -1,4 +1,4 @@
-# Capture current game UI snapshot (scan only, no rules executed)
+﻿# Capture current game UI snapshot (scan only, no rules executed)
 #
 # Usage:
 #   .\tools\capture_screen.ps1
