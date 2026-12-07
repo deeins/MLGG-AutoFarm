@@ -100,6 +100,8 @@
 - `build.bat` / `deploy_qt.bat` / `run*.bat` 统一走 `ui\QtConfigurator\env.bat` 自动定位工具链
 - 修复从仓库根目录调用 `build.bat` 时 `%~dp0` 解析失败（批处理统一 CRLF 换行）
 - 配置器链接补 `user32.lib`（`nativeEvent` 用到 `GetWindowRect`）
+- 新增 `tools\sync_to_repo.ps1`：工作区 ↔ 正式仓库的差异对比与同步
+  （`-Patch` 看 diff、`-Apply` 复制、`-Prune` 删旧文件、`-Commit` 提交；差异时退出码 2）
 - 配置器加入应用图标与版本信息，改为 GUI 子系统（不再弹控制台窗口）
 - 安装/卸载改为目录联接（junction），配置器与插件共用同一份 `config.json`
 

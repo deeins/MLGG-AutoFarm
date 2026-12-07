@@ -49,6 +49,9 @@ ui\QtConfigurator\build.bat
 
 # 一条命令出发布包（编译 + 组装 + 校验 + zip + SHA256）
 pwsh -File tools\release.ps1
+
+# 和正式仓库（另一个 git repo）对比 / 同步 / 提交
+pwsh -File tools\sync_to_repo.ps1 -Target E:\work\OtherWork\MLGG-AutoFarm
 ```
 
 打包细节、图标怎么换、"不给源码"能做到什么程度：见 **[RELEASE.md](RELEASE.md)**。
@@ -64,7 +67,7 @@ bot/
   tools/              同步/部署/看门狗脚本
 ui/QtConfigurator/    配置器（Qt6 Widgets，纯手写 UI）
 packaging/            发布包里的安装脚本与用户说明模板
-tools/                发布流水线（release.ps1）、BepInEx 随包生成、图标生成
+tools/                发布流水线（release.ps1）、工作区↔正式仓库对比同步（sync_to_repo.ps1）、BepInEx 随包生成、图标生成
 third_party/          BepInEx 随包内容（二进制 gitignore）+ LGPL 许可证
 assets/               图标与截图
 research/             分析、模拟器、工具（不参与发布）

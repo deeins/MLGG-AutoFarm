@@ -279,7 +279,48 @@ pwsh -File tools\release.ps1 -VcVars "C:\...\VC\Auxiliary\Build\vcvars64.bat"
 - 配置器构建的探测在 `ui\QtConfigurator\env.bat`，`build.bat` / `deploy_qt.bat` / `run*.bat` 都走它。
 - `bot\tools\*.ps1`、`research\*.ps1` 通过 `tools\common.ps1` 复用同一套探测。
 - 批处理文件必须是 **CRLF** 换行（LF 会让 cmd 把 `%~dp0`、`goto :label` 解析错）；脚本里已经统一。
-## 七、发版检查清单
+## 七、工作区 → 正式仓库：对比与同步
+
+日常是在游戏目录下的 `tool\` 里改（没有 git），正式版本是 `E:\work\OtherWork\MLGG-AutoFarm`
+（有 git）。两者之间用 `tools\sync_to_repo.ps1` 对齐，它就是这个项目缺的那个 diff 工具：
+
+```powershell
+# 1. 看差异（默认只读，不写文件）
+pwsh -File tools\sync_to_repo.ps1 -Target E:\work\OtherWork\MLGG-AutoFarm
+
+# 想看具体改了什么（用 git diff 生成 unified diff）
+pwsh -File tools\sync_to_repo.ps1 -Target ... -Patch
+
+# 2. 同步（A 新增 / M 修改），顺便删掉目标里已经没用的源码文件
+pwsh -File tools\sync_to_repo.ps1 -Target ... -Apply -Prune
+
+# 3. 提交（等价于 git add -A + git commit）
+pwsh -File tools\sync_to_repo.ps1 -Target ... -Apply -Commit -Message "feat: ..."
+```
+
+设置一次环境变量就不用每次写 `-Target`：
+
+```powershell
+$env:MLGG_REPO_DIR = "E:\work\OtherWork\MLGG-AutoFarm"
+```
+
+要点：
+
+- **哪些算"要提交的"由源码范围决定**，规则在 `tools\common.ps1` 的 `Test-SourcePath`：
+  构建产物、日志、抓包快照、`dist\release`、`third_party\bepinex`、缓存全部排除；
+  `bot\dist` 只留运行必需 5 个文件；`research\` 只留代码。
+  报告里会写"被过滤 N 个"，加了 `-ShowExcluded` 能看到具体名单。
+- `A`（工作区有、目标没有）= 新文件；`M` = 改过的；`D` = 目标里多出来的旧文件，
+  只有 `-Prune` 才会删。
+- 目标里 `LICENSE` 这类工作区没有的文件默认保留（`-Keep` 可调）。
+- 有差异时退出码是 **2**，一致是 **0**，可以直接拿来做检查。
+- `-Patch` 会跳过二进制（dll/png/ico…）和超过 200KB 的文件。
+
+> 为什么能比：正式仓库是 git，可以拿它的工作区当基线；工作区没有 git，
+> 所以每次同步/提交后，这份对比就是你唯一的"变更记录"。
+> 提交一次之后，`-Apply -Commit` 的输出就是这一轮到底改了什么。
+
+## 八、发版检查清单
 
 - [ ] 游戏已退出（避免 DLL 被占用）
 - [ ] `VERSION` 已改成新版本号（或 `-Version` 指定）
@@ -295,7 +336,7 @@ pwsh -File tools\release.ps1 -VcVars "C:\...\VC\Auxiliary\Build\vcvars64.bat"
 
 ---
 
-## 八、关于 GitHub Actions
+## 九、关于 GitHub Actions
 
 这个项目**没法在干净的 GitHub Runner 上编 C# 插件**：`AutoFarm.csproj` 引用了
 游戏目录下的 BepInEx / Il2CppInterop / UnityEngine 程序集（`GameDir` 属性），
