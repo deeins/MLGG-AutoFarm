@@ -1,0 +1,664 @@
+using System;
+using System.Collections.Generic;
+using System.Text;
+using System.Text.RegularExpressions;
+using Assets.Api.Client;
+using Assets.Api.MemoryDB;
+using Assets.GameUi.Circle.CircleMemberList;
+using Assets.GameUi.Icon;
+using Assets.GameUi.Maze.Top;
+using Assets.GameUi.Organization;
+using Il2CppInterop.Runtime.InteropTypes.Arrays;
+using UniRx;
+using VContainer;
+using VContainer.Unity;
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace MLGG.AutoFarm
+{
+    /// <summary>
+    /// 编队界面（选择外援）直接操作：
+    ///   OrganizationController.SelectCharacterSlot(position) + ApplyCharacterParty(...)
+    /// 不模拟鼠标点击，直接用游戏自己的编队回调。
+    /// </summary>
+    public static class FormationAssist
+    {
+        public static string SwapSupport(int position)
+        {
+            try
+            {
+                var org = UnityEngine.Object.FindObjectOfType<OrganizationComponent>();
+                if (org == null) return "no OrganizationComponent";
+                var controller = org.Controller;
+                if (controller == null) return "no OrganizationController";
+
+                if (controller.Characters == null || controller.Characters.Value == null)
+                    controller.RefreshCharacters();
+                var chars = controller.Characters.Value;
+                if (chars == null) return "no Characters";
+
+                OrganizationController.AvailableCharacterArgs supporter = null;
+                for (int i = 0; i < chars.Length; i++)
+                {
+                    var c = chars[i];
+                    if (c != null && c.IsSupporter) { supporter = c; break; }
+                }
+                if (supporter == null) return "no supporter in Characters";
+
+                var slot = new Il2CppSystem.Nullable<int>(position);
+                controller.SelectCharacterSlot(slot, false);
+
+                // 注意：TrialPartyCharacterMasterId 的 getter 在“无值 nullable”上会抛
+                // NullReferenceException（Il2CppInterop 的 Nullable 构造问题），
+                // 支援角色通常没有 trial id，所以直接传空 nullable，不去读它。
+                Il2CppSystem.Nullable<int> option = default(Il2CppSystem.Nullable<int>);
+                try { option = supporter.OptionId; } catch { }
+                var noTrial = new Il2CppSystem.Nullable<long>();
+
+                controller.SelectCharacter(
+                    supporter.CharacterMasterId,
+                    noTrial,
+                    option);
+
+                return string.Format("ok pos={0} id={1} opt={2}",
+                    position, supporter.CharacterMasterId,
+                    option.HasValue ? option.Value.ToString() : "-");
+            }
+            catch (Exception e)
+            {
+                return "err: " + e;
+            }
+        }
+
+        /// <summary>
+        /// 直接调组件按钮：选中 PartySlots 中 Position==position 的槽，
+        /// 再点 CharacterScrollView/Content/cardIndex 的卡（等价于玩家两次点击）。
+        /// 不点确定。
+        /// </summary>
+        public static string ClickFormation(int position, int cardIndex)
+        {
+            try
+            {
+                var org = UnityEngine.Object.FindObjectOfType<OrganizationComponent>();
+                if (org == null) return "no OrganizationComponent";
+
+                IconSlot target = null;
+                var slots = org.playerParty.PartySlots.Slots;
+                for (int i = 0; i < slots.Length; i++)
+                {
+                    var s = slots[i];
+                    if (s != null && s.Position == position) { target = s; break; }
+                }
+                if (target == null) return "no slot pos=" + position;
+                target.Button.onClick.Invoke();
+
+                var content = org.characterSelectionPanel.ScrollView.LoopScrollRect.content;
+                if (content == null) return "no content";
+                if (cardIndex < 0 || cardIndex >= content.childCount) return "cardIndex out of range";
+                var card = content.GetChild(cardIndex);
+                var btn = card.GetComponentInChildren<Button>(true);
+                if (btn == null) return "no card button";
+                btn.onClick.Invoke();
+
+                return string.Format("clicked slot pos={0} cardIndex={1}", position, cardIndex);
+            }
+            catch (Exception e)
+            {
+                return "err: " + e;
+            }
+        }
+
+        /// <summary>
+        /// 只读：把右侧 CharacterScrollView/Content/<n> 每张卡的真实角色打出来，
+        /// 用于建立 Content 索引 ↔ 角色 的映射。
+        /// </summary>
+        public static string CardDump()
+        {
+            try
+            {
+                var org = UnityEngine.Object.FindObjectOfType<OrganizationComponent>();
+                if (org == null) return "no OrganizationComponent";
+                var controller = org.Controller;
+                if (controller == null) return "no OrganizationController";
+
+                var content = org.characterSelectionPanel.ScrollView.LoopScrollRect.content;
+                if (content == null) return "no content";
+                var sb = new StringBuilder();
+                sb.AppendLine("Cards=" + content.childCount);
+                for (int i = 0; i < content.childCount; i++)
+                {
+                    var child = content.GetChild(i);
+                    var icon = child.GetComponentInChildren<IconBase>(true);
+                    if (icon == null || icon.iconArgs == null || icon.iconArgs.MainArgs == null
+                        || icon.iconArgs.MainArgs.CharacterArgs == null)
+                    {
+                        sb.AppendLine("[" + i + "] no character icon");
+                        continue;
+                    }
+                    var ca = icon.iconArgs.MainArgs.CharacterArgs;
+                    string desc = "?";
+                    try
+                    {
+                        var m = controller.memoryDB.CharactersMaster[ca.MasterId];
+                        if (m != null)
+                            desc = string.Format("{0} type={1} attr={2} pos={3}",
+                                m.Name, m.Type, m.Attribute, m.PositionType);
+                    }
+                    catch { }
+                    sb.AppendLine(string.Format("[{0}] master={1} lv={2} rarity={3} type={4} attr={5} {6}",
+                        i, ca.MasterId, ca.Level, ca.CharacterRarity, ca.CharacterType, ca.CharacterAttribute, desc));
+                }
+                return sb.ToString();
+            }
+            catch (Exception e)
+            {
+                return "err: " + e;
+            }
+        }
+
+        /// <summary>
+        /// 只读：把游戏内存里的全部 CharacterMaster 导出（Id / 称号 / 角色名 / 类型 / 属性 /
+        /// 前後 / 职介 / 稀有度 / 战力区间），用于和 GameKee 表做名字映射。
+        /// </summary>
+        public static string DumpCharacterMasters()
+        {
+            try
+            {
+                IMemoryDB db = null;
+                var org = UnityEngine.Object.FindObjectOfType<OrganizationComponent>();
+                if (org != null && org.Controller != null) db = org.Controller.memoryDB;
+                if (db == null)
+                {
+                    var scope = UnityEngine.Object.FindObjectOfType<LifetimeScope>();
+                    if (scope != null)
+                    {
+                        try { db = scope.Container.Resolve<IMemoryDB>(); } catch { }
+                    }
+                }
+                if (db == null) return "no IMemoryDB";
+                var table = db.CharactersMaster;
+                if (table == null) return "no CharactersMaster";
+
+                var sb = new StringBuilder();
+                int n = 0;
+                var dict = table.GetByCharacterBaseMasterId;
+                if (dict == null) return "no GetByCharacterBaseMasterId";
+                foreach (var kv in dict)
+                {
+                    var list = kv.Value;
+                    if (list == null) continue;
+                    for (int j = 0; j < list.Count; j++)
+                    {
+                        var m = list[j];
+                        if (m == null) continue;
+                    string baseName = "?";
+                    try { baseName = m.CharacterBaseMaster != null ? m.CharacterBaseMaster.Name : "?"; } catch { }
+                    sb.AppendLine(string.Format("{0}\t{1}\t{2}\t{3}\t{4}\t{5}\t{6}\t{7}\t{8}\t{9}",
+                        m.Id, m.Name, baseName, m.Type, m.Attribute, m.PositionType,
+                        m.RoleType, m.DefaultRarity, m.MinCombatPower, m.MaxCombatPower));
+                    n++;
+                    }
+                }
+                return "count=" + n + "\n" + sb.ToString();
+            }
+            catch (Exception e)
+            {
+                return "err: " + e;
+            }
+        }
+
+        static IMemoryDB GetMemoryDB()
+        {
+            IMemoryDB db = null;
+            var org = UnityEngine.Object.FindObjectOfType<OrganizationComponent>();
+            if (org != null && org.Controller != null) db = org.Controller.memoryDB;
+            if (db == null)
+            {
+                var scope = UnityEngine.Object.FindObjectOfType<LifetimeScope>();
+                if (scope != null)
+                {
+                    try { db = scope.Container.Resolve<IMemoryDB>(); } catch { }
+                }
+            }
+            return db;
+        }
+
+        /// <summary>
+        /// 只读：自己的全部角色（IMemoryDB.Characters）。
+        /// 输出：masterId / 称号 / 类型 / 属性 / 前後 / 职介 / 稀有度 / 等级 / 战力 / 实例ID
+        /// </summary>
+        public static string DumpOwnCharacters()
+        {
+            try
+            {
+                var db = GetMemoryDB();
+                if (db == null) return "no IMemoryDB";
+                var table = db.Characters;
+                if (table == null) return "no Characters";
+                int count = table.Count;
+                var arr = new Il2CppReferenceArray<Character>(count);
+                table.CopyTo(arr, 0);
+                var sb = new StringBuilder();
+                for (int i = 0; i < count; i++)
+                {
+                    var c = arr[i];
+                    if (c == null) continue;
+                    CharacterMaster m = null;
+                    try { m = db.CharactersMaster[c.CharacterMasterId]; } catch { }
+                    sb.AppendLine(string.Format("{0}\t{1}\t{2}\t{3}\t{4}\t{5}\t{6}\t{7}\t{8}\t{9}",
+                        c.CharacterMasterId,
+                        m != null ? m.Name : "?",
+                        m != null ? m.Type.ToString() : "?",
+                        m != null ? m.Attribute.ToString() : "?",
+                        m != null ? m.PositionType.ToString() : "?",
+                        m != null ? m.RoleType.ToString() : "?",
+                        c.CharacterRarity, c.Level, c.CombatPower, c.Id));
+                }
+                return "count=" + count + "\n" + sb.ToString();
+            }
+            catch (Exception e)
+            {
+                return "err: " + e;
+            }
+        }
+
+        static string TransformPath(Transform t)
+        {
+            var parts = new List<string>();
+            while (t != null)
+            {
+                parts.Add(t.name);
+                t = t.parent;
+            }
+            parts.Reverse();
+            return string.Join("/", parts);
+        }
+
+        static string CharacterLine(IMemoryDB db, IconBase.IconCharacterArgs ca)
+        {
+            if (ca == null) return null;
+            string asset = "", asset2 = "", bg = "";
+            try { asset = ca.AssetId ?? ""; } catch { }
+            try { asset2 = ca.CharacterAssetId2 ?? ""; } catch { }
+            try { bg = ca.BackgroundAssetId ?? ""; } catch { }
+            long mid = ca.MasterId;
+            if (mid == 0 && long.TryParse(asset, out long am)) mid = am;
+            CharacterMaster m = null;
+            try { m = db.CharactersMaster[mid]; } catch { }
+            string power = "";
+            try
+            {
+                if (ca.CombatPower.HasValue) power = ca.CombatPower.Value.ToString();
+            }
+            catch { }
+            return string.Format("{0}\t{1}\t{2}\t{3}\t{4}\t{5}\t{6}\t{7}\t{8}\t{9}\t{10}\t{11}",
+                mid,
+                m != null ? m.Name : "?",
+                m != null ? m.Type.ToString() : ca.CharacterType.ToString(),
+                m != null ? m.Attribute.ToString() : ca.CharacterAttribute.ToString(),
+                m != null ? m.PositionType.ToString() : "?",
+                m != null ? m.RoleType.ToString() : ca.CharacterRole.ToString(),
+                ca.CharacterRarity, ca.Level, power, asset, asset2, bg);
+        }
+
+        /// <summary>
+        /// 只读：社团成员列表每个成员的 3 个支援角色。
+        /// 不读成员名/Rank/总战力等玩家信息。
+        /// 输出：成员序号 / 支援位(0..2) / masterId / 称号 / 类型 / 属性 / 前後 / 职介 / 稀有度 / 等级 / 战力
+        /// </summary>
+        public static string DumpClubSupport()
+        {
+            try
+            {
+                var db = GetMemoryDB();
+                if (db == null) return "no IMemoryDB";
+                var icons = UnityEngine.Object.FindObjectsOfType<IconBase>();
+                var sb = new StringBuilder();
+                int n = 0;
+                var seen = new HashSet<string>();
+                foreach (var icon in icons)
+                {
+                    if (icon == null || icon.iconArgs == null || icon.iconArgs.MainArgs == null) continue;
+                    var ca = icon.iconArgs.MainArgs.CharacterArgs;
+                    if (ca == null) continue;
+                    string path = TransformPath(icon.transform);
+                    if (!path.Contains("CircleMemberList") || !path.Contains("SupportIcons")) continue;
+                    if (!seen.Add(path)) continue;
+                    var mc = Regex.Match(path, @"/Content/(\d+)/");
+                    int member = mc.Success ? int.Parse(mc.Groups[1].Value) : -1;
+                    int slot = path.Contains("Support (2)") ? 2 : (path.Contains("Support (1)") ? 1 : 0);
+                    string line = CharacterLine(db, ca);
+                    if (line == null) continue;
+                    sb.AppendLine(member + "\t" + slot + "\t" + line);
+                    n++;
+                }
+                return "count=" + n + "\n" + sb.ToString();
+            }
+            catch (Exception e)
+            {
+                return "err: " + e;
+            }
+        }
+
+        static string IconArgsLine(IMemoryDB db, IconBase.IconArgs ia)
+        {
+            if (ia == null || ia.MainArgs == null || ia.MainArgs.CharacterArgs == null) return "";
+            var ca = ia.MainArgs.CharacterArgs;
+            string asset = "";
+            try { asset = ca.AssetId ?? ""; } catch { }
+            long mid = ca.MasterId;
+            if (mid == 0 && long.TryParse(asset, out long am)) mid = am;
+            CharacterMaster m = null;
+            try { m = db.CharactersMaster[mid]; } catch { }
+            string power = "";
+            try { if (ca.CombatPower.HasValue) power = ca.CombatPower.Value.ToString(); } catch { }
+            return string.Format("{0}\t{1}\t{2}\t{3}\t{4}\t{5}\t{6}\t{7}\t{8}\t{9}",
+                mid,
+                m != null ? m.Name : "?",
+                m != null ? m.Type.ToString() : ca.CharacterType.ToString(),
+                m != null ? m.Attribute.ToString() : ca.CharacterAttribute.ToString(),
+                m != null ? m.PositionType.ToString() : "?",
+                m != null ? m.RoleType.ToString() : ca.CharacterRole.ToString(),
+                ca.CharacterRarity, ca.Level, power, asset);
+        }
+
+        /// <summary>
+        /// 只读：社团成员列表 Controller 的全量 ArgsList（不是可见 UI 行）。
+        /// 每个成员 3 个支援角色；不读成员名/UserCode/总战力/Rank。
+        /// </summary>
+        public static string DumpAllClubMembers()
+        {
+            try
+            {
+                var db = GetMemoryDB();
+                if (db == null) return "no IMemoryDB";
+                var comp = UnityEngine.Object.FindObjectOfType<CircleMemberListComponent>();
+                if (comp == null) return "no CircleMemberListComponent";
+                var ctrl = comp.Controller;
+                if (ctrl == null) return "no CircleMemberListController";
+                var vm = ctrl.Model != null ? ctrl.Model.Value : null;
+                if (vm == null || vm.ArgsList == null) return "no ArgsList";
+                var list = vm.ArgsList;
+                var sb = new StringBuilder();
+                int n = 0;
+                for (int i = 0; i < list.Length; i++)
+                {
+                    var cell = list[i];
+                    if (cell == null) continue;
+                    string[] lines =
+                    {
+                        IconArgsLine(db, cell.AttackerCharacterIconArgs),
+                        IconArgsLine(db, cell.DefenderCharacterIconArgs),
+                        IconArgsLine(db, cell.SupporterCharacterIconArgs)
+                    };
+                    for (int slot = 0; slot < 3; slot++)
+                    {
+                        if (string.IsNullOrEmpty(lines[slot])) continue;
+                        sb.AppendLine(i + "\t" + slot + "\t" + lines[slot]);
+                        n++;
+                    }
+                }
+                return "members=" + list.Length + " count=" + n + "\n" + sb.ToString();
+            }
+            catch (Exception e)
+            {
+                return "err: " + e;
+            }
+        }
+
+        /// <summary>
+        /// 只读：社团支援角色设置（CircleSupportCharacterSets）。
+        /// 输出：成员/设置 Id / AttackerCharacterId / DefenderCharacterId / SupporterCharacterId / HelpPoints
+        /// </summary>
+        public static string DumpCircleSets()
+        {
+            try
+            {
+                var db = GetMemoryDB();
+                if (db == null) return "no IMemoryDB";
+                var table = db.CircleSupportCharacterSets;
+                if (table == null) return "no CircleSupportCharacterSets";
+                int count = table.Count;
+                var arr = new Il2CppReferenceArray<CircleSupportCharacterSet>(count);
+                table.CopyTo(arr, 0);
+                var sb = new StringBuilder();
+                for (int i = 0; i < count; i++)
+                {
+                    var s = arr[i];
+                    if (s == null) continue;
+                    string a = "?", d = "?", sup = "?";
+                    try { a = s.AttackerCharacterId.HasValue ? s.AttackerCharacterId.Value.ToString() : "-"; } catch { }
+                    try { d = s.DefenderCharacterId.HasValue ? s.DefenderCharacterId.Value.ToString() : "-"; } catch { }
+                    try { sup = s.SupporterCharacterId.HasValue ? s.SupporterCharacterId.Value.ToString() : "-"; } catch { }
+                    sb.AppendLine(string.Format("{0}\t{1}\t{2}\t{3}\t{4}",
+                        s.Id, a, d, sup, s.HelpPointsToReceive));
+                }
+                return "count=" + count + "\n" + sb.ToString();
+            }
+            catch (Exception e)
+            {
+                return "err: " + e;
+            }
+        }
+
+        /// <summary>
+        /// 只读：支援角色选择界面的候选卡。
+        /// 输出：卡片序号 / masterId / 称号 / 类型 / 属性 / 前後 / 职介 / 稀有度 / 等级 / 战力
+        /// </summary>
+        public static string DumpHelperCandidates()
+        {
+            try
+            {
+                var db = GetMemoryDB();
+                if (db == null) return "no IMemoryDB";
+                var icons = UnityEngine.Object.FindObjectsOfType<IconBase>();
+                var sb = new StringBuilder();
+                int n = 0;
+                var seen = new HashSet<string>();
+                foreach (var icon in icons)
+                {
+                    if (icon == null || icon.iconArgs == null || icon.iconArgs.MainArgs == null) continue;
+                    var ca = icon.iconArgs.MainArgs.CharacterArgs;
+                    if (ca == null) continue;
+                    string path = TransformPath(icon.transform);
+                    if (!path.Contains("MazeHelperDecision") || !path.Contains("IconContainer")) continue;
+                    if (!seen.Add(path)) continue;
+                    var mc = Regex.Match(path, @"/Content/(\d+)/");
+                    int card = mc.Success ? int.Parse(mc.Groups[1].Value) : -1;
+                    string line = CharacterLine(db, ca);
+                    if (line == null) continue;
+                    sb.AppendLine(card + "\t" + line);
+                    n++;
+                }
+                return "count=" + n + "\n" + sb.ToString();
+            }
+            catch (Exception e)
+            {
+                return "err: " + e;
+            }
+        }
+
+        /// <summary>
+        /// 点击支援角色选择界面的第 card 张卡（Content/&lt;card&gt; 下的按钮）。
+        /// 用实时组件而不是旧 UI 快照，避免候选异步加载后路径失效。
+        /// </summary>
+        public static string HelperClick(int card)
+        {
+            try
+            {
+                var icons = UnityEngine.Object.FindObjectsOfType<IconBase>();
+                foreach (var icon in icons)
+                {
+                    if (icon == null || icon.iconArgs == null || icon.iconArgs.MainArgs == null) continue;
+                    if (icon.iconArgs.MainArgs.CharacterArgs == null) continue;
+                    string path = TransformPath(icon.transform);
+                    if (!path.Contains("MazeHelperDecision") || !path.Contains("IconContainer")) continue;
+                    var mc = Regex.Match(path, @"/Content/(\d+)/");
+                    if (!mc.Success || int.Parse(mc.Groups[1].Value) != card) continue;
+                    Transform t = icon.transform;
+                    Transform content = null;
+                    while (t != null)
+                    {
+                        if (t.parent != null && t.parent.name == "Content" && t.name == card.ToString())
+                        {
+                            content = t;
+                            break;
+                        }
+                        t = t.parent;
+                    }
+                    if (content == null) continue;
+                    var buttons = content.GetComponentsInChildren<Button>(true);
+                    Button btn = null;
+                    foreach (var b in buttons)
+                    {
+                        if (b != null && b.name.IndexOf("Helper", StringComparison.OrdinalIgnoreCase) >= 0)
+                        {
+                            btn = b;
+                            break;
+                        }
+                    }
+                    if (btn == null)
+                    {
+                        var bc = content.Find("ButtonContainer");
+                        if (bc != null) btn = bc.GetComponentInChildren<Button>(true);
+                    }
+                    if (btn == null && buttons.Length > 0) btn = buttons[0];
+                    if (btn == null) continue;
+                    btn.onClick.Invoke();
+                    return "clicked card " + card + " button=" + btn.name + " path=" + path;
+                }
+                return "card not found " + card;
+            }
+            catch (Exception e)
+            {
+                return "err: " + e;
+            }
+        }
+
+        /// <summary>
+        /// 编队槽：位置 / masterId / Power / Level / Rarity / HpPercent / IsSupporter。
+        /// 用于支援编入时选最弱/最需要替换的槽，而不是盲选 slot0。
+        /// </summary>
+        public static string DumpPartySlots()
+        {
+            try
+            {
+                var org = UnityEngine.Object.FindObjectOfType<OrganizationComponent>();
+                if (org == null || org.Controller == null) return "no OrganizationComponent";
+                var party = org.Controller.Party != null ? org.Controller.Party.Value : null;
+                if (party == null || party.CharacterSlots == null) return "no Party";
+                var sb = new StringBuilder();
+                for (int i = 0; i < party.CharacterSlots.Length; i++)
+                {
+                    var s = party.CharacterSlots[i];
+                    if (s == null) { sb.AppendLine("slot[" + i + "] null"); continue; }
+                    var c = s.Character;
+                    string hp = "", lv = "", rar = "", power = "";
+                    bool sup = false;
+                    long mid = s.CharacterMasterId;
+                    if (c != null)
+                    {
+                        try { hp = c.HpPercent.HasValue ? c.HpPercent.Value.ToString() : ""; } catch { }
+                        try { lv = c.Level.HasValue ? c.Level.Value.ToString() : ""; } catch { }
+                        try { rar = c.Rarity.HasValue ? c.Rarity.Value.ToString() : ""; } catch { }
+                        try { power = c.Power.ToString(); } catch { }
+                        try { sup = c.IsSupporter; } catch { }
+                        try { mid = c.CharacterMasterId; } catch { }
+                    }
+                    sb.AppendLine(string.Format("{0}\t{1}\t{2}\t{3}\t{4}\t{5}\t{6}\t{7}\t{8}",
+                        i, s.Position, mid, s.ExistsCharacter, sup, power, lv, rar, hp));
+                }
+                return sb.ToString();
+            }
+            catch (Exception e) { return "err: " + e; }
+        }
+
+        /// <summary>
+        /// 在 MazeTop 界面切换区域（+1 下一个，-1 上一个）。
+        /// 只改当前选择，不进入迷宫。
+        /// </summary>
+        public static string AreaStep(int dir)
+        {
+            try
+            {
+                var comp = UnityEngine.Object.FindObjectOfType<MazeTopComponent>();
+                if (comp == null || comp.Controller == null) return "no MazeTop";
+                if (dir >= 0) comp.Controller.SelectNextArea();
+                else comp.Controller.SelectPreviousArea();
+                return "ok";
+            }
+            catch (Exception e) { return "err: " + e; }
+        }
+
+        /// <summary>
+        /// 只读诊断：打印 OrganizationController.Characters 与当前 Party 槽位。
+        /// 不修改任何编队状态。
+        /// </summary>
+        public static string DumpCharacters()
+        {
+            try
+            {
+                var org = UnityEngine.Object.FindObjectOfType<OrganizationComponent>();
+                if (org == null) return "no OrganizationComponent";
+                var controller = org.Controller;
+                if (controller == null) return "no OrganizationController";
+
+                if (controller.Characters == null || controller.Characters.Value == null)
+                    controller.RefreshCharacters();
+                var chars = controller.Characters.Value;
+
+                // masterId -> CharacterMaster（名字/类型/属性/前後适正）
+                Func<long, string> describe = (id) =>
+                {
+                    try
+                    {
+                        var m = controller.memoryDB.CharactersMaster[id];
+                        if (m == null) return "?";
+                        return string.Format("{0} type={1} attr={2} pos={3}",
+                            m.Name, m.Type, m.Attribute, m.PositionType);
+                    }
+                    catch { return "?"; }
+                };
+
+                var sb = new StringBuilder();
+                sb.AppendLine("Characters=" + (chars == null ? -1 : chars.Length));
+                if (chars != null)
+                {
+                    for (int i = 0; i < chars.Length; i++)
+                    {
+                        var c = chars[i];
+                        if (c == null) { sb.AppendLine("[" + i + "] null"); continue; }
+                        string opt = "?", trial = "?", cid = "?";
+                        try { opt = c.OptionId.HasValue ? c.OptionId.Value.ToString() : "-"; } catch { opt = "ERR"; }
+                        try { trial = c.TrialPartyCharacterMasterId.HasValue ? c.TrialPartyCharacterMasterId.Value.ToString() : "-"; } catch { trial = "ERR"; }
+                        try { cid = c.CharacterId.HasValue ? c.CharacterId.Value.ToString() : "-"; } catch { cid = "ERR"; }
+                        sb.AppendLine(string.Format("[{0}] master={1} char={2} opt={3} trial={4} supporter={5} {6}",
+                            i, c.CharacterMasterId, cid, opt, trial, c.IsSupporter, describe(c.CharacterMasterId)));
+                    }
+                }
+
+                var party = controller.Party != null ? controller.Party.Value : null;
+                if (party != null && party.CharacterSlots != null)
+                {
+                    sb.AppendLine("Party slots=" + party.CharacterSlots.Length);
+                    for (int i = 0; i < party.CharacterSlots.Length; i++)
+                    {
+                        var s = party.CharacterSlots[i];
+                        if (s == null) { sb.AppendLine("slot[" + i + "] null"); continue; }
+                        string so = "?";
+                        try { so = s.Character != null ? (s.Character.OptionId.HasValue ? s.Character.OptionId.Value.ToString() : "-") : "nochar"; } catch { so = "ERR"; }
+                        sb.AppendLine(string.Format("slot[{0}] pos={1} master={2} exists={3} opt={4} {5}",
+                            i, s.Position, s.CharacterMasterId, s.ExistsCharacter, so,
+                            describe(s.CharacterMasterId)));
+                    }
+                }
+                return sb.ToString();
+            }
+            catch (Exception e)
+            {
+                return "err: " + e;
+            }
+        }
+    }
+}

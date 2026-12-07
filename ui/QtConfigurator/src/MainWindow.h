@@ -1,0 +1,141 @@
+#pragma once
+
+#include <QMainWindow>
+
+#include "Config.h"
+
+class QLabel;
+class QPushButton;
+class QToolButton;
+class QScrollArea;
+class QTimer;
+class QResizeEvent;
+class QVBoxLayout;
+class QHBoxLayout;
+class QDialog;
+class QPlainTextEdit;
+class QComboBox;
+class QCheckBox;
+
+class MainWindow : public QMainWindow
+{
+    Q_OBJECT
+
+public:
+    explicit MainWindow(QWidget *parent = nullptr);
+    ~MainWindow() override;
+    void selectCategory(int index);
+
+protected:
+    void mousePressEvent(QMouseEvent *e) override;
+    void mouseMoveEvent(QMouseEvent *e) override;
+    void mouseReleaseEvent(QMouseEvent *e) override;
+    void resizeEvent(QResizeEvent *e) override;
+    bool eventFilter(QObject *obj, QEvent *ev) override;
+    bool nativeEvent(const QByteArray &eventType, void *message, qintptr *result) override;
+
+private:
+    void resolvePaths();
+    void buildUi();
+    void buildNav();
+    void toggleMaximize();
+    void updateMaxButton();
+    void setScreenText(const QString &text);
+    void showDungeon(int index);
+    void rebuildShop();
+    void rebuildItems();
+    void updateStatus();
+    void saveConfig();
+    void showLogWindow();
+    void refreshLog(bool reset = false);
+    QString logFilePath() const;
+
+    QWidget *makeCard(const QString &title, QWidget *body);
+    QWidget *makeParamRow(const Param &p, int index);
+    QWidget *makeItemRow(int index);
+    void moveItem(int from, int to);
+    void moveCategory(int delta);
+    void moveSub(int from, int to);
+    void moveItemTo(int from, int to);
+    void moveSubTo(int from, int to);
+    void moveCategoryTo(int from, int to);
+
+    Shop &currentShop();
+    QVector<ShopItem> *currentItems();
+    QVector<ShopSub> *currentSubs();
+    int levelCap() const;
+
+    // data
+    AppConfig m_cfg;
+    RuntimeStatus m_status;
+    QString m_distDir;
+    QString m_cfgPath;
+    QString m_statusPath;
+    QString m_pausePath;
+    QString m_armedPath;
+
+    int m_dungeonIndex = 0;
+    int m_catIndex = 0;   // index into shop.categoryOrder
+    int m_subIndex = 0;
+
+    // widgets
+    QWidget *m_center = nullptr;      // rounded root
+    QLabel *m_statusPill = nullptr;
+    QLabel *m_title = nullptr;
+    QWidget *m_navBox = nullptr;
+    QVBoxLayout *m_navLayout = nullptr;
+    QScrollArea *m_content = nullptr;
+    QWidget *m_page = nullptr;
+    QVBoxLayout *m_pageLayout = nullptr;
+
+    QLabel *m_lbOre = nullptr;
+    QLabel *m_lbDaily = nullptr;
+    QLabel *m_lbLoop = nullptr;
+    QLabel *m_lbScreen = nullptr;
+    QString m_screenText;   // 底部状态栏完整文本（被窗口宽度截断时进 tooltip）
+    QLabel *m_capLabel = nullptr;
+    QPushButton *m_btnPause = nullptr;
+    QPushButton *m_btnRun = nullptr;
+    QPushButton *m_btnLog = nullptr;
+    QToolButton *m_btnMax = nullptr;
+
+    // 日志面板（非模态窗口，可一直开着）
+    QDialog *m_logDialog = nullptr;
+    QPlainTextEdit *m_logView = nullptr;
+    QComboBox *m_logSource = nullptr;
+    QCheckBox *m_logAuto = nullptr;
+    QCheckBox *m_logFollow = nullptr;
+    QTimer *m_logTimer = nullptr;
+    QLabel *m_logPathLabel = nullptr;
+    qint64 m_logPos = 0;
+    QString m_logLoadedPath;
+
+    QTimer *m_timer = nullptr;
+
+    QString m_lastStop;
+    QString m_lastNotice;
+    bool m_noticeShown = false;
+    bool m_firstStatus = true;
+
+    bool m_dragging = false;
+    QPoint m_dragOffset;
+    // 最大化状态下按住标题栏：真正拖动时再还原，纯点击/双击不动窗口
+    bool m_restoreOnDrag = false;
+    QPoint m_pressGlobal;
+
+    // 自绘标题栏的无边框窗口：最大化用 availableGeometry 手动实现，
+    // 避免 WS_POPUP 窗口原生最大化时盖住任务栏。
+    bool m_maximized = false;
+    QRect m_normalGeometry;
+
+    QVector<QPushButton *> m_navButtons;
+    QVector<QPushButton *> m_catButtons;
+
+    QWidget *m_itemsHost = nullptr;
+    QVBoxLayout *m_itemsLayout = nullptr;
+};
+
+
+
+
+

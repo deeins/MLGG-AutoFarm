@@ -1,0 +1,174 @@
+MLGG AutoFarm v{{VERSION}}
+========================================
+
+《マブラヴ ガールズガーデン》的自动刷本工具：自动过图 / 迷宫探索 / 商店购买 /
+外援选择，带一个图形配置器，规则与配置都支持游戏内热改。
+
+本版本：{{VERSION}}    打包时间：{{DATE}}
+压缩包：{{ZIP}}
+
+
+一、前置要求
+----------------------------------------
+1. Windows 10 / 11 64 位
+2. 游戏本体（Steam 版）
+
+就这两条。
+
+{{BEPINEX_NOTE}}
+
+如果你之前自己装过 BepInEx 6，安装脚本会识别出来并且完全不动它。
+如果你装的是 BepInEx 5.x（Mono 版），两者不能共存，需要先删掉
+winhttp.dll、doorstop_config.ini、.doorstop_version 和 BepInEx 目录再安装。
+
+
+二、安装
+----------------------------------------
+1. 把压缩包里的 AutoFarm 文件夹整个解压到游戏根目录，例如：
+       ...\steamapps\common\マブラヴ ガールズガーデン\AutoFarm
+2. 双击 AutoFarm\install.bat
+   脚本会自动：
+     - 找到游戏目录；
+     - 没有 BepInEx 就用内置的那份装好（已装过的跳过）；
+     - 在 BepInEx\plugins 下建立指向 AutoFarm\bot\dist 的目录联接；
+     - 建一个桌面快捷方式。
+3. 从 Steam 正常启动游戏。
+   ★ 第一次启动会比较慢：BepInEx 要现场生成 interop 适配层（约 180MB），
+     可能白屏 / 卡 1-3 分钟，属正常现象，之后每次启动就很快了。
+4. 游戏进标题后，打开桌面「AutoFarm 配置器」，状态栏显示「已停止」即表示
+   插件加载成功；点「开始」才真正接管操作。
+
+
+三、使用
+----------------------------------------
+1. 打开桌面「AutoFarm 配置器」（或 AutoFarm\AutoFarmConfigurator.exe）
+2. 左侧选副本（迷宫探索 / 战斗副本），调好参数
+3. 点「开始」（armed），然后切回游戏
+
+- 规则文件：AutoFarm\bot\dist\rules.txt（改完 1 秒内生效，注释里写了写法）
+- 配置文件：AutoFarm\bot\dist\config.json（配置器自动读写，也是热加载）
+- 想临时停手：点配置器「暂停」，或在该目录新建 pause.txt；恢复就删掉它。
+- 战斗失败（DEFEAT）会自己暂停，不会继续空转。
+
+
+四、卸载
+----------------------------------------
+双击 AutoFarm\uninstall.bat：
+
+- 一定删除：BepInEx\plugins\AutoFarm 目录联接、桌面快捷方式；
+- 会删除：如果 BepInEx 是安装包装的，连同 winhttp.dll / BepInEx\ / dotnet\ 一起移除；
+- 会保留：如果你自己往 BepInEx\plugins 里加过别的插件，或改过 BepInEx 配置，
+  脚本检测到后就保留 BepInEx 不动（想卸只卸插件就加 -KeepBepInEx）。
+
+游戏本体不会被改动。之后删掉 AutoFarm 文件夹即可。
+如果安装时备份过旧文件，会留下 *.autofarm-bak-* 和 BepInEx.bak-*，可自行删除。
+
+
+五、目录说明
+----------------------------------------
+AutoFarm\
+  AutoFarmConfigurator.exe   配置器（双击运行）
+  Qt6*.dll, platforms\, styles\   配置器运行库，不要删
+  install.bat / uninstall.bat     安装 / 卸载（会调用同名 .ps1）
+  README.txt                 本说明
+  CHANGELOG.md               更新记录
+  build-info.json            构建信息（反馈问题时可附上）
+  bepinex\                   内置的 BepInEx 6（含 LICENSE / NOTICE.txt）
+      winhttp.dll            Unity Doorstop（把 .NET 运行时注入游戏）
+      doorstop_config.ini
+      BepInEx\core\          BepInEx 框架
+      dotnet\                BepInEx 用的 .NET 运行时
+  bot\dist\                  插件运行数据
+      MLGG.AutoFarm.dll      BepInEx 插件本体
+      MoonSharp.Interpreter.dll  Lua 解释器（插件依赖）
+      logic.lua              迷宫 / 战斗决策脚本（由 bot\scripts 合成，不要手改）
+      rules.txt              界面规则
+      config.json            配置（配置器读写）
+      status.json / *.log    运行状态与日志（运行后自动生成）
+  bot\scripts\               Lua 模块源码（16 个模块 + build_order.txt）
+      logic.lua              入口模块（run()）
+      shared\ maze\ battle\  各功能模块
+  bot\tools\sync_scripts.ps1 改完模块后重新合成 dist\logic.lua
+
+注意：BepInEx 第一次跑完会在游戏根目录的 BepInEx\ 下生成 interop\（约 180MB）
+和 unity-libs\，这些是运行时产物，不属于安装包，升级/卸载时不用管。
+
+
+六、常见问题
+----------------------------------------
+Q: 配置器打不开 / 一闪而过？
+   A: 确认 Qt6Core.dll、platforms\qwindows.dll 和 exe 在同一目录层级里
+      （整个 AutoFarm 文件夹要一起解压，不要只拖 exe 出来）。
+
+Q: 双击 install.bat 提示找不到游戏目录？
+   A: 用参数指定：install.bat -GameDir "X:\...\マブラヴ ガールズガーデン"
+
+Q: 游戏里没反应，状态栏一直是「已停止」？
+   A: 先看游戏根目录 BepInEx\LogOutput.log 里有没有
+      "AutoFarm v{{VERSION}} loaded"。没有 → BepInEx 没装好或版本不对；
+      有 → 配置器里没点「开始」。
+
+Q: 第一次启动游戏卡白屏 / 很久才进去？
+   A: BepInEx 在生成 interop，等 1-3 分钟即可，之后正常。
+
+Q: 提示 DLL 被占用 / 覆盖不了？
+   A: 游戏运行时会锁住 MLGG.AutoFarm.dll，更新前先完全退出游戏。
+
+Q: 杀毒软件报毒？
+   A: 这类注入型工具（BepInEx / Unity Doorstop）被误报很常见。
+      不放心可以先看源码仓库，或只在离线环境使用。
+
+Q: 改了 bot\scripts 里的模块，游戏没反应？
+   A: 模块只是源码，引擎只读 bot\dist\logic.lua。改完要跑一次
+      bot\tools\sync_scripts.ps1 重新合成（见下一节）。
+
+Q: 支持哪些分辨率 / 语言？
+   A: 靠界面节点路径识别，不依赖截图坐标，16:9 任意分辨率都可以；
+      游戏语言建议保持简体中文（部分文本判断按中文写）。
+
+
+七、改脚本 / 调规则（进阶）
+----------------------------------------
+脚本是模块化的：真正的源码在 bot\scripts\ 下（16 个模块），
+bot\dist\logic.lua 只是按 build_order.txt 拼接出来的产物，不要手改。
+
+改某个模块（比如迷宫决策）：
+  1. 编辑 bot\scripts\maze\50_decision.lua
+  2. 运行：
+       powershell -NoProfile -ExecutionPolicy Bypass -File bot\tools\sync_scripts.ps1
+  3. 游戏里 1 秒内自动重载（不用重启）
+
+改 rules.txt / config.json：直接改 bot\dist\ 里的文件即可，同样是热加载。
+
+注意：
+- 动了 build_order.txt（增删模块、调顺序）必须重新跑一次 sync_scripts.ps1，
+  否则 dist\logic.lua 还是旧内容；
+- 模块顺序就是 Lua 的 local 作用域顺序：后面的模块能用前面的 local，
+  反过来不行。报 "attempt to call a nil value" 先怀疑顺序；
+- 各模块职责见 bot\scripts\README.md。
+
+
+八、免责声明
+----------------------------------------
+本工具是第三方技术研究与自动化实践，与游戏开发商、发行商、运营商无任何关联，
+未获其授权、认可或赞助。
+
+- 用途：仅供个人学习、技术研究与个人游戏环境下的自动化实践。本工具不包含游戏
+  本体的任何资源、数据或密钥，不提供修改服务器数据、伪造网络通信或绕过技术
+  保护措施/反作弊机制的功能。
+- 用户协议：使用自动化工具很可能违反游戏的用户协议/服务条款，可能导致账号被
+  警告、封停或永久封禁。是否使用由你自行判断，账号及由此产生的一切后果由使用者
+  自行承担。
+- 合法来源：使用者应自行通过合法渠道获得游戏本体，并遵守所在国家/地区的法律法规。
+- 禁止用途：不得用于商业用途、售卖、代练、工作室批量刷号、破坏游戏公平性
+  （如排行榜、PvP、公会战）或任何侵犯他人合法权益的行为。
+- 责任限制：作者不对因使用、误用或无法使用本工具造成的任何直接或间接损失负责，
+  包括但不限于账号处罚、数据丢失、设备损坏、时间损失。本工具按“现状”提供，
+  不附带任何明示或默示的担保。
+- 权利主张：如权利人认为本工具侵犯其合法权益，请通过项目仓库的 Issue 联系，
+  核实后将及时删除或调整相关内容。
+
+安装包内附的 BepInEx 遵循 GNU LGPL-2.1（见 bepinex\LICENSE），
+版权归 BepInEx 项目及其贡献者，上游：https://github.com/BepInEx/BepInEx
+
+继续使用或分发本工具，即视为已阅读并同意上述声明。

@@ -1,0 +1,20 @@
+# 模块合成顺序（自上而下）。
+# 所有文件会拼成同一个 Lua chunk：后面的文件可以直接看到前面定义的 local，
+# 所以“引用”跟单文件写法完全一样，不需要 require / 改 DLL。
+# 规则：共享代码在前（shared），迷宫在中（maze），战斗相关在后（battle），入口最后。
+shared/00_boot.lua
+shared/10_util.lua
+shared/20_recover.lua
+maze/10_area.lua
+maze/20_shop.lua
+maze/30_on_screen.lua
+maze/40_config.lua
+maze/45_helper_meta.lua
+maze/50_decision.lua
+maze/60_scout.lua
+maze/70_shop_floor.lua
+maze/80_helper.lua
+battle/10_combat.lua
+maze/90_tick.lua
+battle/20_tick.lua
+logic.lua

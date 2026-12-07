@@ -1,0 +1,18 @@
+{
+  "running": false,
+  "armed": false,
+  "paused": true,
+  "screen": "-",
+  "loop": 2,
+  "loops": 0,
+  "ore": -1,
+  "lastAction": "idle",
+  "itemMeta": {},
+  "dailyRemaining": {},
+  "dailyRaw": "",
+  "stop": "",
+  "stopAt": "",
+  "notice": "",
+  "noticeAt": "",
+  "hint": "界面无响应（battle_sim_prep），5 秒后重试（第 1/10 次）"
+}

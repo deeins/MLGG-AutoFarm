@@ -1,50 +1,47 @@
-# 构建产物
-bin/
-obj/
-build/
-dist/
-stage2/
+# ---- 构建产物（不要提交） ----
+bot/stage2/
+bot/AutoFarm/obj/
+bot/AutoFarm/bin/
+ui/QtConfigurator/build/
+ui/QtConfigurator/build_*/
+research/luacheck/out/
+dist/release/
 
-# 依赖（自行下载，见 plugin/libs/README.md）
-plugin/libs/*.dll
-!plugin/libs/.gitkeep
+# ---- 本机工具链缓存 ----
+.nuget/
+.dotnet_home/
+.tmp/
 
-# 运行时生成（部署到游戏目录后会出现在插件目录里）
-*.log
-status.json
-status.txt
-armed.txt
-pause.txt
-current_buttons.txt
-current_texts.txt
-ui_dump.txt
-census.txt
-controller_dump.txt
-area_dialog.log
-shop_exec.log
-actions.log
-inspect.txt
-inspect_out.txt
+# ---- 运行时数据：日志、快照、热改备份（属于个人环境，不是源码） ----
+bot/logs/
+bot/dist/*.log
+bot/dist/*.bak-*
+bot/dist/*.bak
+bot/dist/*.old*
+bot/dist/status.json
+bot/dist/status.txt
+bot/dist/armed.txt
+bot/dist/pause.txt
+bot/dist/current_*.txt
+bot/dist/inspect*.txt
+bot/dist/ui_dump.txt
+bot/dist/capture_*.txt
+bot/dist/relics_*.txt
+bot/dist/*.empty-*.bak
 
-# 部署后的配置与脚本副本（源文件在 config-sample/ 与 script/）
-/config.json
-/rules.txt
-/logic.lua
+# ---- 第三方二进制（体积大，用脚本生成，不进 git） ----
+# 重新生成：pwsh -File tools/make_bepinex_bundle.ps1
+# 许可证全文 third_party/LGPL-2.1.txt 需要提交
+third_party/bepinex/
 
-# 保留示例与源码
-!config-sample/config.json
-!config-sample/rules.txt
-!script/logic.lua
-
-# IDE / 系统
-.vs/
-.vscode/
-.idea/
+# ---- 开发期临时文件 ----
 *.user
-*.suo
+*.swp
 Thumbs.db
 desktop.ini
 
-# Python
-__pycache__/
-*.pyc
+# ---- 注意 ----
+# bot/dist/ 下的 MLGG.AutoFarm.dll、logic.lua、rules.txt、config.json
+# 属于「发布内容」，是否提交看你仓库的定位：
+#   - 只想放源码：把 bot/dist/ 整个忽略，release 里由脚本生成；
+#   - 想带一份可直接运行的默认数据：保留这几个文件，忽略上面的日志/备份即可。

@@ -1,0 +1,441 @@
+{
+    "activeDungeon": "battle",
+    "dungeons": [
+        {
+            "enabled": true,
+            "id": "maze",
+            "name": "迷宫探索",
+            "params": [
+                {
+                    "key": "loops",
+                    "label": "循环次数 / 上限",
+                    "max": 99,
+                    "min": 1,
+                    "type": "int",
+                    "value": "50"
+                },
+                {
+                    "key": "loops_mode",
+                    "label": "刷取模式",
+                    "max": 99,
+                    "min": 1,
+                    "options": [
+                        "固定次数",
+                        "目标完成"
+                    ],
+                    "type": "cycle",
+                    "value": "目标完成"
+                },
+                {
+                    "key": "area",
+                    "label": "区域",
+                    "max": 200,
+                    "min": 1,
+                    "type": "int",
+                    "value": "120"
+                }
+            ],
+            "shop": {
+                "artifact": [
+                    {
+                        "enabled": true,
+                        "items": [
+                            {
+                                "enabled": true,
+                                "maxLevel": true,
+                                "name": "圣遗物【HP】",
+                                "percent": 100,
+                                "targetLevel": 0
+                            },
+                            {
+                                "enabled": true,
+                                "maxLevel": true,
+                                "name": "圣遗物【防御力】",
+                                "percent": 100,
+                                "targetLevel": 0
+                            },
+                            {
+                                "enabled": true,
+                                "maxLevel": true,
+                                "name": "圣遗物【攻击力】",
+                                "percent": 100,
+                                "targetLevel": 0
+                            },
+                            {
+                                "enabled": true,
+                                "maxLevel": true,
+                                "name": "圣遗物【暴击率】",
+                                "percent": 100,
+                                "targetLevel": 0
+                            },
+                            {
+                                "enabled": true,
+                                "maxLevel": true,
+                                "name": "圣遗物【行动速度】",
+                                "percent": 100,
+                                "targetLevel": 0
+                            }
+                        ],
+                        "name": "物理型"
+                    },
+                    {
+                        "enabled": true,
+                        "items": [
+                            {
+                                "enabled": true,
+                                "maxLevel": true,
+                                "name": "圣遗物【暴击率】",
+                                "percent": 100,
+                                "targetLevel": 0
+                            },
+                            {
+                                "enabled": true,
+                                "maxLevel": true,
+                                "name": "圣遗物【行动速度】",
+                                "percent": 100,
+                                "targetLevel": 0
+                            },
+                            {
+                                "enabled": true,
+                                "maxLevel": true,
+                                "name": "圣遗物【防御力】",
+                                "percent": 100,
+                                "targetLevel": 0
+                            },
+                            {
+                                "enabled": true,
+                                "maxLevel": true,
+                                "name": "圣遗物【攻击力】",
+                                "percent": 100,
+                                "targetLevel": 0
+                            },
+                            {
+                                "enabled": true,
+                                "maxLevel": true,
+                                "name": "圣遗物【HP】",
+                                "percent": 100,
+                                "targetLevel": 0
+                            }
+                        ],
+                        "name": "EN型"
+                    },
+                    {
+                        "enabled": true,
+                        "items": [
+                            {
+                                "enabled": true,
+                                "maxLevel": true,
+                                "name": "圣遗物【暴击率】",
+                                "percent": 100,
+                                "targetLevel": 0
+                            },
+                            {
+                                "enabled": true,
+                                "maxLevel": true,
+                                "name": "圣遗物【行动速度】",
+                                "percent": 100,
+                                "targetLevel": 0
+                            },
+                            {
+                                "enabled": true,
+                                "maxLevel": true,
+                                "name": "圣遗物【防御力】",
+                                "percent": 100,
+                                "targetLevel": 0
+                            },
+                            {
+                                "enabled": true,
+                                "maxLevel": true,
+                                "name": "圣遗物【攻击力】",
+                                "percent": 100,
+                                "targetLevel": 0
+                            },
+                            {
+                                "enabled": true,
+                                "maxLevel": true,
+                                "name": "圣遗物【HP】",
+                                "percent": 100,
+                                "targetLevel": 0
+                            }
+                        ],
+                        "name": "敏捷型"
+                    }
+                ],
+                "categoryOrder": [
+                    "daily",
+                    "equipment",
+                    "artifact",
+                    "mining"
+                ],
+                "daily": {
+                    "mode": "percent",
+                    "subcategories": [
+                        {
+                            "enabled": true,
+                            "items": [
+                                {
+                                    "enabled": true,
+                                    "maxLevel": false,
+                                    "name": "勇猛技能报告I",
+                                    "percent": 0,
+                                    "targetLevel": 0
+                                },
+                                {
+                                    "enabled": true,
+                                    "maxLevel": false,
+                                    "name": "可爱技能报告I",
+                                    "percent": 33,
+                                    "targetLevel": 0
+                                },
+                                {
+                                    "enabled": true,
+                                    "maxLevel": false,
+                                    "name": "聪慧技能报告Ⅰ",
+                                    "percent": 34,
+                                    "targetLevel": 0
+                                },
+                                {
+                                    "enabled": false,
+                                    "maxLevel": false,
+                                    "name": "害羞技能报告I",
+                                    "percent": 33,
+                                    "targetLevel": 0
+                                },
+                                {
+                                    "enabled": false,
+                                    "maxLevel": false,
+                                    "name": "逗趣技能报告I",
+                                    "percent": 0,
+                                    "targetLevel": 0
+                                },
+                                {
+                                    "enabled": false,
+                                    "maxLevel": false,
+                                    "name": "机敏技能报告Ⅰ",
+                                    "percent": 0,
+                                    "targetLevel": 0
+                                }
+                            ],
+                            "name": "技能报告I"
+                        },
+                        {
+                            "enabled": true,
+                            "items": [
+                                {
+                                    "enabled": true,
+                                    "maxLevel": false,
+                                    "name": "勇猛技能报告II",
+                                    "percent": 34,
+                                    "targetLevel": 0
+                                },
+                                {
+                                    "enabled": true,
+                                    "maxLevel": false,
+                                    "name": "聪慧技能报告Ⅱ",
+                                    "percent": 33,
+                                    "targetLevel": 0
+                                },
+                                {
+                                    "enabled": true,
+                                    "maxLevel": false,
+                                    "name": "可爱技能报告II",
+                                    "percent": 33,
+                                    "targetLevel": 0
+                                },
+                                {
+                                    "enabled": false,
+                                    "maxLevel": false,
+                                    "name": "害羞技能报告II",
+                                    "percent": 20,
+                                    "targetLevel": 0
+                                },
+                                {
+                                    "enabled": false,
+                                    "maxLevel": false,
+                                    "name": "机敏技能报告Ⅱ",
+                                    "percent": 0,
+                                    "targetLevel": 0
+                                },
+                                {
+                                    "enabled": false,
+                                    "maxLevel": false,
+                                    "name": "逗趣技能报告II",
+                                    "percent": 0,
+                                    "targetLevel": 0
+                                }
+                            ],
+                            "name": "技能报告II"
+                        },
+                        {
+                            "enabled": true,
+                            "items": [
+                                {
+                                    "enabled": true,
+                                    "maxLevel": false,
+                                    "name": "更新盘",
+                                    "percent": 100,
+                                    "targetLevel": 0
+                                }
+                            ],
+                            "name": "磁盘"
+                        },
+                        {
+                            "enabled": true,
+                            "items": [
+                                {
+                                    "enabled": true,
+                                    "maxLevel": false,
+                                    "name": "更新单元",
+                                    "percent": 100,
+                                    "targetLevel": 0
+                                }
+                            ],
+                            "name": "单元"
+                        }
+                    ]
+                },
+                "disabledCategories": [
+                    "daily"
+                ],
+                "equipment": [
+                    {
+                        "enabled": false,
+                        "items": [
+                            {
+                                "enabled": true,
+                                "maxLevel": true,
+                                "name": "物理型装备：喷气发动机",
+                                "percent": 100,
+                                "targetLevel": 0
+                            },
+                            {
+                                "enabled": true,
+                                "maxLevel": true,
+                                "name": "物理型专用电池",
+                                "percent": 100,
+                                "targetLevel": 0
+                            },
+                            {
+                                "enabled": true,
+                                "maxLevel": true,
+                                "name": "物理型装备驱动器",
+                                "percent": 100,
+                                "targetLevel": 0
+                            },
+                            {
+                                "enabled": true,
+                                "maxLevel": true,
+                                "name": "物理型装备传感器",
+                                "percent": 100,
+                                "targetLevel": 0
+                            }
+                        ],
+                        "name": "物理型"
+                    },
+                    {
+                        "enabled": false,
+                        "items": [
+                            {
+                                "enabled": true,
+                                "maxLevel": true,
+                                "name": "EN型装备：喷气发动机",
+                                "percent": 100,
+                                "targetLevel": 0
+                            },
+                            {
+                                "enabled": true,
+                                "maxLevel": true,
+                                "name": "EN型专用电池",
+                                "percent": 100,
+                                "targetLevel": 0
+                            },
+                            {
+                                "enabled": true,
+                                "maxLevel": true,
+                                "name": "EN型装备驱动器",
+                                "percent": 100,
+                                "targetLevel": 0
+                            },
+                            {
+                                "enabled": true,
+                                "maxLevel": true,
+                                "name": "EN型装备传感器",
+                                "percent": 100,
+                                "targetLevel": 0
+                            }
+                        ],
+                        "name": "EN型"
+                    },
+                    {
+                        "enabled": true,
+                        "items": [
+                            {
+                                "enabled": true,
+                                "maxLevel": true,
+                                "name": "敏捷型装备：喷气发动机",
+                                "percent": 100,
+                                "targetLevel": 0
+                            },
+                            {
+                                "enabled": true,
+                                "maxLevel": true,
+                                "name": "敏捷型专用电池",
+                                "percent": 100,
+                                "targetLevel": 0
+                            },
+                            {
+                                "enabled": true,
+                                "maxLevel": true,
+                                "name": "敏捷型装备：驱动器",
+                                "percent": 100,
+                                "targetLevel": 0
+                            },
+                            {
+                                "enabled": true,
+                                "maxLevel": true,
+                                "name": "敏捷型装备传感器",
+                                "percent": 100,
+                                "targetLevel": 0
+                            }
+                        ],
+                        "name": "敏捷型"
+                    }
+                ],
+                "mining": [
+                    {
+                        "enabled": true,
+                        "maxLevel": true,
+                        "name": "采掘效率 (资金)",
+                        "percent": 100,
+                        "targetLevel": 0
+                    },
+                    {
+                        "enabled": true,
+                        "maxLevel": true,
+                        "name": "采掘效率 (技术报告)",
+                        "percent": 100,
+                        "targetLevel": 0
+                    },
+                    {
+                        "enabled": true,
+                        "maxLevel": true,
+                        "name": "采掘效率 (训练报告)",
+                        "percent": 100,
+                        "targetLevel": 0
+                    }
+                ],
+                "type": "tuneup"
+            },
+            "storyAuto": false
+        },
+        {
+            "enabled": true,
+            "id": "battle",
+            "name": "战斗副本",
+            "params": [
+            ],
+            "storyAuto": false
+        }
+    ],
+    "version": 2
+}

@@ -1,0 +1,108 @@
+# 更新记录
+
+## 未发布
+
+**界面**
+- 配置器窗口可以调整大小了：拖窗口四边/四角即可缩放（最小 940×620），
+  标题栏新增「□ 最大化 / ❐ 还原」按钮，双击标题栏也能最大化/还原；
+  最大化时按住标题栏拖动会先还原再跟随鼠标，和普通 Windows 窗口行为一致。
+- `run.bat` 改成用 `start` 拉起配置器后立即退出，不再留一个一直开着的控制台窗口
+  （调试 Qt 插件加载时改用 `run_debug.bat`，日志仍写 `run.log`）。
+
+**修复**
+- 调装商店升级动画卡顿：
+  - Lua 侧每页购买后恢复 0.6s 缓冲（只在本页真的买过东西时等），避免下一张卡/切页签
+    的解析和点击落在升级动画中间。
+  - C# `UiScan.Collect` 从 `Resources.FindObjectsOfTypeAll`（连预制体/资源里的
+    Button/Toggle/TMP_Text 一起扫，商店界面有几千个）改为
+    `Object.FindObjectsOfType`（只扫场景中激活的对象）。周期性全 UI 扫描不再卡主线程。
+- 社团预取每轮重复：Lua 热重载会重置 `S.club_attempted`，所以每次重载又回社团。
+  现在在 C# `Runner` 里持久化“本次运行已预取”（`club_prefetched` /
+  `mark_club_prefetched`），跨 Lua 重载保留，只有重新点「开始」（armed 上升沿）
+  才清空。`club_preflight` / `club_prefetch_needed` / `maze_tick` 都会先检查这个标记。
+- 外援同角色多副本：`132301` 是 MasterId，同一角色可以有多个实例/稀有度。
+  旧逻辑只按 mid/char_id 判重，会把不同副本当成同一张。现在新增
+  `formation_support_cards_detail`（C#）输出每张支援卡的 index/mid/rarity/level/power，
+  Lua 用 mid+稀有度+等级精确映射到卡索引；只有三项都相同才视为同一张，
+  不同副本允许编入（补位或替换由 `team_plan` 决定）。
+- 支援（外援）流程性能：
+  - C# `DumpPartySlots` / `DumpAvailableCharacters` 原来是 O(n²)：每个槽位/每个可选
+    角色都重新 `CopyTo` 整张角色表。现在每次 dump 只建一次索引（按 masterId /
+    CharacterId），`GetMemoryDB` 缓存 2 秒，`RefreshCharacters` 1 秒内不重复调用。
+  - `helper_dump` / `helper_click` 的 `FindObjectsOfType<IconBase>()` 全场景扫描
+    限定到 `MazeHelperDecisionComponent` 子树。
+  - Lua 侧：一次编入只读一次 `available_dump`；`party_dump` 直接带 name/type/attr/pos，
+    省掉每次读槽位都跑的 `formation_dump` 全量遍历；编队后的大段 `formation_dump`
+    诊断日志改到 `MAZE.verbose` 才输出。
+  - 固定等待改成轮询：点候选后等编队界面、选槽后等编入结果都按 0.25s 轮询，
+    典型情况省 2~4 秒；`place_support` 的最多 5 秒防抖缩短为 2 秒。
+- 区域校验慢 / 反复校验：
+  - 社团预取**没有真正离开迷宫主页**（在迷宫里打不开社团、未解锁）时不再
+    `area_invalidate()`；旧逻辑每轮结束都会因此重新切区域，卡在主页几十秒。
+  - 刚回主页区域数字还没渲染（读到 0）时先等文本可读，不再盲开区域弹窗：
+    旧逻辑白等 7~9 秒，还可能把原本正确的 160 点成 161 再切回来。
+  - 区域选择入口按钮 / 滚动条 / 弹窗行改成轮询，命中立刻点；入口没出现时不再空等。
+- 顺序：区域校验发现社团预取还没做时先 `area_ok()` 让行，由 `run()` 先做
+  `club_preflight`，预取完自动 `area_invalidate()` 再正式校验；
+  避免「先切区域 → 去社团 → 回来区域又被重置」的重复工作。
+- 社团预取重复：`maze_tick` 原来用 `club_preflight(true)` + 30 秒冷却强制重取，
+  只要 `S.club_chars` 为空（未加入社团/解析失败）**每轮都会再回一次社团**。
+  现在 `club_preflight` 在真正开始时置 `S.club_attempted`，`maze_tick` 只在
+  「还没尝试过」时补一次，一次会话只取一次。
+- 社团预取只在**迷宫主页**触发：脚本在战斗中/路线/关卡准备热重载时不再硬闯社团
+  （旧逻辑会点左上返回，把当前流程点乱并误判“掉线回首页”）。
+  迷宫主页按安全页处理：最多试 3 次、每次等 2 秒，社团界面加载慢不会再被误判成“打不开”。
+- 目标全部完成后**不停止、不提醒**：离开商店的瞬间 C# 会清掉 `shop()` 协程，
+  原来的 `stop_all()` 写在离开之后，永远执行不到。现在把停止原因放在
+  「点结束」的同一帧写入（`leave_shop_checked` 的 `on_left` 回调）。
+- 第二次进店误判「目标未完成」：整页已缓存为满级时不再跳过目标统计，
+  缓存页直接算达标，避免已满目标因 `buy_sub` 未执行而缺 `SHOP_TRACK`。
+- 进店通知弹窗误判：只有 OK 的 `TextModalWindow`（例如「每日兑换奖励量已更新」）
+  被当成「还有货币没花完」的离开确认，点掉后直接结束本轮 → 卡在商店。
+  现在只有带「取消」的弹窗才按离开确认处理；只有 OK 的通知点掉后继续购买。
+- 调装商店「还有龙宫矿没花完」确认弹窗导致卡死：
+  - 点「完成」后自动识别 `TextModalWindow`，点「结束 / 暂时离开 / OK」确认离开；
+  - 有残留弹窗时先点「取消」回商店继续买，不再卡在弹窗上。
+- 离开商店前先花光余额：`spend_all_rest` 扫所有页签（含未勾选商品），
+  避免「升满一个商品后还剩一点矿就想走」；已确认全部页满级时跳过扫描。
+- 购买可靠性：MAX / ×10 买不起时退回 ×1；×1 购买前确认倍率；列表刷新导致商品行
+  瞬间读不到时重试 3 次；满级判定不再只信 `Maxed` 字段（等级到上限也算满）。
+
+**测试**
+- 新增 `research/mazesim/run_shop.ps1`：调装商店离线回归（8 个场景，23 条断言，
+  包含「离开时协程被清掉」「进店通知弹窗」等时序模拟）。
+- `research/mazesim/run.ps1` 新增「区域校验为社团预取让行」用例；
+  商店相关旧用例全部通过。
+
+## v0.4.0 — 2026-12-07
+
+首个打包发布版本。
+
+**功能**
+- 迷宫自动探索：区域推进、路线选择、遗物选择、事件处理
+- 战斗副本：主线关卡 / 模拟战斗自动循环，失败自动暂停
+- 调装商店自动购买：按优先级、百分比 / 目标等级、每日次数与矿量预算
+- 外援自动选择与支援编队
+- 图形配置器（Qt6）：副本参数、商店策略、实时状态、日志查看
+
+**工程**
+- 规则 `rules.txt` / 配置 `config.json` / 脚本 `logic.lua` 全部热加载，改完秒级生效
+- Lua 按模块拆分（`bot/scripts/`），打包时合成为单一 chunk
+- 新增发布流水线 `tools/release.ps1`：编译 → 组装 → 校验 → zip + SHA256
+- 发布包内置 BepInEx 6 IL2CPP（LGPL-2.1）：没装过 BepInEx 的玩家一键装好，
+  已装过的完全不覆盖；卸载时按安装记录回滚，检测到别的插件则保留 BepInEx
+- 发布包附带模块化脚本源码（`bot\scripts\` + `build_order.txt`）和合成工具
+  `sync_scripts.ps1`，打包后仍可按模块调脚本；打包时校验 `logic.lua` 含全部模块
+- 新增 `tools\release.ps1 -DataOnly`：不重编，只把脚本/规则/配置刷进已有发布目录
+- 新增 `tools\switch_plugin.ps1`：开发目录 ↔ 发布包 一键切换插件联接（游戏运行时拒绝）
+- 全项目去掉写死的机器路径：新增 `tools\common.ps1` 统一探测项目根 / 游戏目录 / Qt / MSVC，
+  支持 `MLGG_GAME_DIR`、`AF_QT`、`AF_VCVARS`、`QTDIR` 覆盖；`AutoFarm.csproj` 缺目录时直接报错提示
+- `build.bat` / `deploy_qt.bat` / `run*.bat` 统一走 `ui\QtConfigurator\env.bat` 自动定位工具链
+- 修复从仓库根目录调用 `build.bat` 时 `%~dp0` 解析失败（批处理统一 CRLF 换行）
+- 配置器链接补 `user32.lib`（`nativeEvent` 用到 `GetWindowRect`）
+- 配置器加入应用图标与版本信息，改为 GUI 子系统（不再弹控制台窗口）
+- 安装/卸载改为目录联接（junction），配置器与插件共用同一份 `config.json`
+
+**已知问题**
+- 杀毒软件可能对 BepInEx 注入行为误报
+- 剧情选项按扫描到的第一个处理，遇到特殊分支需要手动介入

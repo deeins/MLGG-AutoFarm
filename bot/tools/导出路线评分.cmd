@@ -1,0 +1,50 @@
+@echo off
+rem ============================================================
+rem  Route scoring: export 40_config.lua -> bot\data\scoring\routes.xlsx
+rem  Location: tool\bot\tools\  -> cds up to the project root (tool\)
+rem
+rem  Overwrites the workbook with the values currently in the Lua,
+rem  so it asks for confirmation first.
+rem
+rem  Keep this file ASCII-only (cmd mangles non-ASCII in .bat/.cmd).
+rem ============================================================
+setlocal
+cd /d "%~dp0..\.."
+
+set "PY="
+call :try "%~dp0..\..\.venv\Scripts\python.exe"
+if defined PY goto :found
+for /d %%D in ("%USERPROFILE%\.dsh\dsh-runtimes\*") do (
+    if not defined PY call :try "%%~D\dependencies\python\python.exe"
+)
+if defined PY goto :found
+for /f "delims=" %%P in ('where python 2^>nul') do (
+    if not defined PY call :try "%%~P"
+)
+if defined PY goto :found
+
+echo.
+echo [ERROR] No Python with openpyxl found.
+echo         System python may be missing openpyxl. Try:
+echo             python -m pip install openpyxl
+echo.
+pause
+exit /b 1
+
+:found
+echo Python: %PY%
+"%PY%" "bot\tools\scoring\route_export.py" --ask
+set "RC=%ERRORLEVEL%"
+echo.
+if not "%RC%"=="0" echo [ERROR] route_export.py exited with code %RC%
+echo Press any key to close this window...
+pause >nul
+exit /b %RC%
+
+rem ---------- helper: %1 = python path, keep only if openpyxl imports ----------
+:try
+if defined PY exit /b 0
+if not exist "%~1" exit /b 0
+"%~1" -c "import openpyxl" >nul 2>&1
+if not errorlevel 1 set "PY=%~1"
+exit /b 0

@@ -1,0 +1,3500 @@
+﻿-- ============================================================
+-- 热更逻辑脚本（保存即生效，不用重启游戏）
+--   区域选择 + 调装商店购买
+--
+-- API：
+--   log / screen / click / click_label / text / texts / wait
+--   scroll / scrollbar / scrollbar_info
+--   area_current / area_want / area_rows / area_ok / block_rules
+--   shop_rows(variant) / ore_now() / daily_remain() / multiplier()
+--   switch_multiplier() / can_click(path) / cfg_shop()
+-- ============================================================
+
+log("logic.lua 已加载")
+
+-- ============================================================
+-- 兼容层：插件版本可能比脚本旧，缺 API 时给空实现，避免 nil 调用把协程打断
+-- ============================================================
+
+if not item_done then item_done = function() return false end end
+if not mark_done then mark_done = function() end end
+if not notice then notice = function(msg) log("[notice] " .. tostring(msg)) end end
+if not leave_shop then leave_shop = function() return false end end
+if not stop_all then stop_all = function(msg) log("[stop] " .. tostring(msg)) end end
+
+local VERBOSE = false
+
+local function logf(fmt, ...)
+    local ok, s = pcall(string.format, fmt, ...)
+    log("[maze] " .. (ok and s or tostring(fmt)))
+end
+
+-- 关键决策：同时写 BepInEx 日志和 dist/maze.log（BepInEx 日志下次启动会被覆盖）
+local function tr(fmt, ...)
+    local ok, s = pcall(string.format, fmt, ...)
+    local msg = "[maze] " .. (ok and s or tostring(fmt))
+    log(msg)
+    if trace then pcall(trace, msg) end
+end
+
+-- 详细日志：只在 MAZE.verbose=true 时写 BepInEx，不写 maze.log，避免刷屏/IO
+local function trv(fmt, ...)
+    if not VERBOSE then return end
+    local ok, s = pcall(string.format, fmt, ...)
+    log("[maze] " .. (ok and s or tostring(fmt)))
+end
+
+
+-- 你在 C# 里新加的 UI 读取 API：老插件没有时给空实现，避免 relic/route 逻辑报错
+if not buttons     then buttons     = function() return {} end end
+if not text_items  then text_items  = function() return {} end end
+if not viewport    then viewport    = function() return 0, 0 end end
+if not clock       then clock       = function() return 0 end end
+if not capture     then capture     = function() return nil end end
+if not fill        then fill        = function() return false end end
+if not click_at    then click_at    = function() return false end end
+-- ============================================================
+-- 一、区域选择
+-- ============================================================
+
+local DIALOG = "MazeAreaSelectionWindow"
+local MAX_AREA = 200
+
+local function visible_range()
+    local minA, maxA = 9999, -1
+    for _, r in ipairs(area_rows()) do
+        if r.area < minA then minA = r.area end
+        if r.area > maxA then maxA = r.area end
+    end
+    return minA, maxA
+end
+
+local function find_area_row(want)
+    for _, r in ipairs(area_rows()) do
+        if r.area == want then return r end
+    end
+    return nil
+end
+
+-- 等区域弹窗的行出现在快照里（扫描有延迟，必须等，否则读到 0 行）
+local function wait_dialog_rows(timeout)
+    local n = math.floor(timeout / 0.25)
+    for i = 1, n do
+        if #area_rows() > 0 then return true end
+        wait(0.25)
+    end
+    return false
+end
+
+-- 区域弹窗的「选择 / 取消」必须按路径点：
+-- 页面上的「区域选择」按钮文字里也含「选择」，click_label("选择") 有概率点到它，
+-- 弹窗还在、区域没变，看起来就是「卡在选区域」。
+local OK_BTN = DIALOG .. "/ModalFrame Variant AreaSelection/Frame/UnderCenter/Buttons/Ok Button Variant"
+local CANCEL_BTN = DIALOG .. "/ModalFrame Variant AreaSelection/Frame/UnderCenter/Buttons/Cancel Button Variant"
+
+local function dialog_open()
+    return #area_rows() > 0
+end
+
+local function click_ok()
+    click(OK_BTN)
+    -- 等弹窗关掉（文本/按钮扫描有延迟）
+    for i = 1, 20 do
+        wait(0.3)
+        if not dialog_open() then
+            log("区域弹窗已关闭（选择已提交）")
+            return true
+        end
+    end
+    log("点了「选择」但弹窗没关，可能点到了别的按钮")
+    return false
+end
+
+local function click_cancel()
+    click(CANCEL_BTN)
+    for i = 1, 8 do
+        wait(0.3)
+        if not dialog_open() then return true end
+    end
+    return false
+end
+
+local function select_by_scrollbar(want)
+    if not wait_dialog_rows(4.0) then
+        log("等不到区域弹窗的行（弹窗没开或扫描太慢）")
+        return false
+    end
+    if not scrollbar(DIALOG, 0) then
+        log("scrollbar missing: " .. scrollbar_info(DIALOG))
+        return false
+    end
+    wait(0.8)
+    local _, max0 = visible_range()
+
+    local top = (max0 > 0) and max0 or MAX_AREA
+    local v = (top - want) / (top - 1)
+    if v < 0 then v = 0 end
+    if v > 1 then v = 1 end
+    log(string.format("目标 %d → v=%.3f（顶部=%d）", want, v, top))
+
+    for i = 1, 4 do
+        scrollbar(DIALOG, v)
+        wait(1.0)
+        local r = find_area_row(want)
+        if r then
+            log(string.format("找到区域 %d @ v=%.3f", want, v))
+            click(r.path)
+            wait(0.5)
+            click_ok()
+            return true
+        end
+        local minA, maxA = visible_range()
+        if maxA < 0 then break end
+        if want > maxA then v = v - 0.02 * (want - maxA)
+        elseif want < minA then v = v + 0.02 * (minA - want)
+        else v = v + 0.004 end
+        if v < 0 then v = 0 end
+        if v > 1 then v = 1 end
+        log(string.format("未命中 可见 %d~%d，微调 v=%.3f", minA, maxA, v))
+    end
+
+    -- 兜底：全范围扫描（方向无关，最慢但一定能到）
+    log("定位失败，改为全范围扫描")
+    for i = 0, 20 do
+        local vv = i / 20
+        scrollbar(DIALOG, vv)
+        wait(0.3)
+        local r = find_area_row(want)
+        if r then
+            log(string.format("扫描命中区域 %d @ v=%.2f", want, vv))
+            click(r.path)
+            wait(0.5)
+            click_ok()
+            return true
+        end
+    end
+    return false
+end
+
+local function select_area(want)
+    -- 弹窗已经开着就别再点一次入口按钮（会把它关掉）
+    if not dialog_open() then
+        click("Button Variant AreaSelection")
+        for i = 1, 10 do
+            wait(0.3)
+            if dialog_open() then break end
+        end
+    end
+    if select_by_scrollbar(want) then return true end
+    log("滚不到区域 " .. want)
+    click_cancel()
+    return false
+end
+
+-- ============================================================
+-- 二、商店购买
+-- ============================================================
+
+local TAB = {
+    daily = "Tab Variant Daily",
+    equipment = "Tab Variant Equipement",   -- 游戏内确实拼错
+    artifact = "Tab Variant Artifact",
+    mining = "Tab Variant Activity",
+}
+local VARIANT = {
+    daily = "Daily",
+    equipment = "TypeEquipment",
+    artifact = "Artifact",
+    mining = "Activity",
+}
+
+local function norm(s)
+    if not s then return "" end
+    s = s:gsub("%s", ""):gsub("　", "")
+    s = s:gsub("（", "(")
+    s = s:gsub("）", ")")
+    s = s:gsub("：", ":")
+    return s
+end
+
+-- 读余额：直接定位 OreAmount/AmountText（0 也要能读出来）
+local function ore_now()
+    local s = tostring(text("OreAmount/AmountText") or "")
+    s = s:gsub("[,%s]", "")
+    local n = tonumber(s)
+    if n then return n end
+    return ore()
+end
+-- 读「今日购买次数:X/Y」里的 X —— 用户确认过：分子是可购买次数
+local function daily_available()
+    for _, s in ipairs(texts()) do
+        local a, b = tostring(s):match("今日购买次数[:：]%s*(%d+)%s*/%s*(%d+)")
+        if a then return tonumber(a), tonumber(b) end
+    end
+    return -1, -1
+end
+local function row_by_name(rows, name)
+    local target = norm(name)
+    for _, r in ipairs(rows) do
+        if norm(r.name) == target then return r end
+    end
+    -- 宽松匹配：包含关系（去掉括号内容再比）
+    local bare = target:gsub("%(.-%)", "")
+    for _, r in ipairs(rows) do
+        local rn = norm(r.name)
+        if rn ~= "" and (rn:find(bare, 1, true) or bare:find(rn, 1, true)) then return r end
+    end
+    return nil
+end
+
+-- 倍率就是购买数量：×1 / ×10 / MAX
+-- 读倍率：优先按路径读，读不到再全表搜
+local function mult_now()
+    local s = tostring(text("MagnificationSwitchButtonContainer/Button Variant Switch/Container/MagnificationText") or "")
+    if s ~= "" then return s end
+    return tostring(multiplier())
+end
+
+-- 点完子类后等列表渲染出来
+local function wait_rows(variant, timeout)
+    local n = math.floor((timeout or 3.0) / 0.25)
+    for i = 1, n do
+        local rows = shop_rows(variant)
+        if #rows > 0 then return rows end
+        wait(0.25)
+    end
+    return shop_rows(variant)
+end
+-- 当前倍率缓存：避免每次都读界面、来回切换
+local cur_mult = nil
+
+-- 「刷到目标完成」模式的状态：本次商店每个商品的目标/当前等级/是否达标
+--   SHOP_TRACK[name]           = { target=…, cur=…, met=true/false }  等级商品
+--   SHOP_TRACK["daily:"..子类]  = { met=true/false }                    每日商品
+--   SHOP_TRACK[name] = { skip = true }                                商店里没有这个商品（未解锁）
+local SHOP_TRACK = {}
+-- 跨轮进度：连续几轮等级都没涨就停，避免永远刷不完
+local SHOP_PROGRESS = { last = nil, stall = 0 }
+
+local function ensure_multiplier(mode)
+    local function is_want(cur)
+        if mode == 1 then return cur == "×1" end
+        if mode == 10 then return cur == "×10" end
+        return cur:find("MAX") ~= nil
+    end
+
+    -- 缓存命中：直接返回，不碰界面
+    if cur_mult == mode then return true end
+
+    for i = 1, 5 do
+        local cur = mult_now()
+        if is_want(cur) then
+            cur_mult = mode
+            return true
+        end
+
+        switch_multiplier()
+        -- 文本扫描约 1.5 秒一次：等数值真的变化，别急着再点
+        local changed = false
+        for j = 1, 10 do
+            wait(0.3)
+            local now = mult_now()
+            if now ~= cur then
+                changed = true
+                break
+            end
+        end
+        if not changed then
+            log("倍率点击后没有变化（仍是 " .. cur .. "），可能按钮没生效")
+            cur_mult = nil
+            return false
+        end
+    end
+
+    local fin = mult_now()
+    log("倍率切换失败：当前 " .. fin .. "，想要 " .. tostring(mode))
+    cur_mult = nil
+    return false
+end
+
+-- 购买一次并验证：矿必须减少才算成功
+local function buy_once(name, variant, mode)
+    local rows = shop_rows(variant)
+    local r = row_by_name(rows, name)
+    if not r or (r.buy or "") == "" then
+        log("找不到购买按钮: " .. name)
+        return false, -1
+    end
+    if mode ~= 1 then
+        if not ensure_multiplier(mode) then
+            log("倍率切换失败，改用 ×1")
+            mode = 1
+        end
+    end
+    local before = ore_now()
+    click(r.buy)
+    wait(0.9)
+    local after = ore_now()
+    local ok = (before >= 0 and after >= 0 and after < before)
+    return ok, after
+end
+
+-- 每日：买固定次数，连续 2 次没扣钱就停
+local function buy_times(name, variant, times)
+    local done = 0
+    local stall = 0
+    for i = 1, times do
+        local ok, after = buy_once(name, variant, 1)
+        if ok then
+            done = done + 1
+            stall = 0
+        else
+            stall = stall + 1
+            log(string.format("%s：第 %d 次没买成（连续 %d）", name, i, stall))
+            if stall >= 2 then break end
+        end
+        if after == 0 then
+            log("矿已用尽")
+            break
+        end
+    end
+    if done > 0 then
+        log(string.format("%s 已购买 %d 次", name, done))
+    end
+    return done
+end
+
+-- 等级商品：买到目标等级，或连续 2 次矿没减少
+-- 返回值：购买次数、是否达标、最终等级（顺带把状态记进 SHOP_TRACK，供「目标完成」模式判断）
+local function buy_until_level(name, variant, target, useMax)
+    local done = 0
+    local stall = 0
+    local cur = -1
+    local maxed = false
+    for i = 1, 40 do
+        local rows = shop_rows(variant)
+        local r = row_by_name(rows, name)
+        if not r or (r.buy or "") == "" then
+            log("找不到购买按钮: " .. name)
+            break
+        end
+        cur = r.value
+        maxed = r.maxed
+        if r.maxed or (cur >= 0 and cur >= target) then
+            log(string.format("%s 已达标 %d/%d", name, cur, target))
+            break
+        end
+        local need = target - cur
+        local mode
+        if useMax then
+            mode = "MAX"
+        else
+            mode = need >= 10 and 10 or 1
+        end
+        local ok, after = buy_once(name, variant, mode)
+        done = done + 1
+        if ok then
+            stall = 0
+        else
+            stall = stall + 1
+            log(string.format("%s 没买成（连续 %d）", name, stall))
+            if stall >= 2 then break end
+        end
+        if after == 0 then
+            log("矿已用尽")
+            break
+        end
+    end
+    -- 最后一次买完就 break（矿用尽）时 cur 还是买入前的旧值，这里重读一次再判达标
+    do
+        local rows2 = shop_rows(variant)
+        local r2 = row_by_name(rows2, name)
+        if r2 then
+            cur = r2.value
+            maxed = r2.maxed
+        end
+    end
+    local met = maxed or (cur >= 0 and cur >= target)
+    SHOP_TRACK[name] = { target = target, cur = cur, met = met }
+    return done, met, cur
+end
+
+-- 按权重把 total 个名额分给 items，最大余数法保证刚好用完
+local function split_by_weight(items, total)
+    local alloc = {}
+    if total <= 0 then return alloc end
+    local W = 0
+    for _, it in ipairs(items) do W = W + (it.weight or 0) end
+    if W <= 0 then return alloc end
+    local rem = {}
+    local used = 0
+    for i, it in ipairs(items) do
+        local exact = total * (it.weight or 0) / W
+        local n = math.floor(exact)
+        alloc[it.name] = n
+        used = used + n
+        rem[#rem + 1] = { name = it.name, frac = exact - n, order = i }
+    end
+    table.sort(rem, function(a, b)
+        if math.abs(a.frac - b.frac) > 1e-9 then return a.frac > b.frac end
+        return a.order < b.order
+    end)
+    local left = total - used
+    local k = 1
+    while left > 0 and #rem > 0 do
+        alloc[rem[k].name] = alloc[rem[k].name] + 1
+        left = left - 1
+        k = k + 1
+        if k > #rem then k = 1 end
+    end
+    return alloc
+end
+-- 每日：组内「可购买次数」按权重分配
+local function buy_daily(sub, rows, variant)
+    local avail = daily_available()
+    if avail <= 0 then
+        log("该子类可购买次数为 " .. tostring(avail) .. "，跳过")
+        -- 次数读不出来（-1）时不计入目标，免得永远判不完成
+        if avail < 0 then
+            SHOP_TRACK["daily:" .. tostring(sub.name)] = { skip = true }
+        else
+            SHOP_TRACK["daily:" .. tostring(sub.name)] = { met = true }
+        end
+        return 0
+    end
+
+    local pool = {}
+    for _, x in ipairs(sub.items) do
+        if x.enabled then
+            pool[#pool + 1] = { name = x.name, weight = (x.percent or 0) }
+        end
+    end
+    if #pool == 0 then
+        SHOP_TRACK["daily:" .. tostring(sub.name)] = { skip = true }
+        return 0
+    end
+
+    local alloc = split_by_weight(pool, avail)
+    local parts = {}
+    for _, x in ipairs(pool) do
+        parts[#parts + 1] = string.format("%s×%d", x.name, alloc[x.name] or 0)
+    end
+    log(string.format("%s 可购买 %d，分配：%s", sub.name, avail, table.concat(parts, " / ")))
+
+    local total = 0
+    for _, x in ipairs(pool) do
+        local n = alloc[x.name] or 0
+        if n > 0 and row_by_name(rows, x.name) then
+            total = total + buy_times(x.name, variant, n)
+            mark_done(x.name)
+        end
+        if ore_now() == 0 then break end
+    end
+    -- 每日商品：当天可购买次数买完就算完成
+    SHOP_TRACK["daily:" .. tostring(sub.name)] = { met = (avail - total) <= 0 }
+    return total
+end
+
+local function buy_sub(catKey, sub, rows, variant)
+    if catKey == "daily" then
+        return buy_daily(sub, rows, variant)
+    end
+
+    local total = 0
+    log(string.format("进入 buy_sub %s，商品数=%d", sub.name, #sub.items))
+    for _, it in ipairs(sub.items) do
+        log(string.format("  · %s enabled=%s done=%s", tostring(it.name), tostring(it.enabled), tostring(item_done(it.name)))) 
+        if it.enabled and item_done(it.name) then
+            -- 本次商店已处理过，跳过重复查询
+        elseif it.enabled and row_by_name(rows, it.name) then
+            local row = row_by_name(rows, it.name)
+            local target = it.max and row.cap or it.target
+            if target <= 0 then target = row.cap end
+            local cur = row.value
+            if row.maxed or (cur >= 0 and cur >= target) then
+                log(string.format("已达标 %s（%d/%d）", it.name, cur, target))
+                SHOP_TRACK[it.name] = { target = target, cur = cur, met = true }
+            else
+                log(string.format("%s %d→%d 开始购买", it.name, cur, target))
+                total = total + buy_until_level(it.name, variant, target, it.max)
+            end
+            mark_done(it.name)
+        elseif it.enabled then
+            local names = {}
+            for _, rr in ipairs(rows) do names[#names + 1] = rr.name end
+            log("没找到商品行: " .. it.name .. " | 实际: " .. table.concat(names, ", "))
+            -- 商店里没有这个商品（没解锁 / 换期了）：不计入目标，避免永远刷不完
+            SHOP_TRACK[it.name] = { skip = true }
+        end
+        if ore_now() == 0 then break end
+    end
+    return total
+end
+
+-- 余额灌入有等级商品（不离开商店）
+local function spend_rest(cfg)
+    local total = 0
+    for _, cat in ipairs(cfg) do
+        if not cat.disabled and TAB[cat.key] then
+            local variant = VARIANT[cat.key]
+            if cat.key ~= "daily" then
+                for si = 1, #cat.subs do
+                    local sub = cat.subs[si]
+                    if sub.enabled then
+                        click(TAB[cat.key])
+                        wait(0.6)
+                        click("CategoryButton ScrollView/Content/" .. (si - 1))
+                        wait(0.6)
+                        local rows = wait_rows(variant, 2.0)
+                        for _, it in ipairs(sub.items) do
+                            if it.enabled and ore_now() > 0 then
+                                local row = row_by_name(rows, it.name)
+                                if row and row.cap and row.cap > 0 and not row.maxed then
+                                    log(string.format("余额投入 %s（矿 %d）", it.name, ore_now()))
+                                    total = total + buy_until_level(it.name, variant, row.cap, true)
+                                end
+                            end
+                        end
+                        if ore_now() == 0 then return total end
+                    end
+                end
+            end
+        end
+    end
+    return total
+end
+
+-- ============================================================
+-- 「刷到目标完成」模式
+--   loops_mode = 目标完成 时，不再按 loops 次数停，而是每轮商店结束后检查
+--   所有启用目标（等级商品到目标等级 / 每日次数买完）是否都达成：
+--     · 全达成        → 停止
+--     · 连续 3 轮没进展 → 停止（防止目标不可达时永远刷）
+--     · 达到 loops 上限 → 停止（loops 作为安全上限保留）
+-- ============================================================
+local function loops_until_done()
+    local mode = param and param("loops_mode") or ""
+    return mode ~= "" and mode:find("目标", 1, true) ~= nil
+end
+
+-- 汇总目标完成情况：all_done, 已达成数, 总数, 未达成明细
+local function shop_targets_summary(cfg)
+    local doneN, totalN, missing = 0, 0, {}
+    for _, cat in ipairs(cfg) do
+        if not cat.disabled then
+            for _, sub in ipairs(cat.subs) do
+                if sub.enabled then
+                    if cat.key == "daily" then
+                        local st = SHOP_TRACK["daily:" .. tostring(sub.name)]
+                        if not (st and st.skip) then
+                            totalN = totalN + 1
+                            if st and st.met then
+                                doneN = doneN + 1
+                            else
+                                missing[#missing + 1] = sub.name .. "(每日次数)"
+                            end
+                        end
+                    else
+                        for _, it in ipairs(sub.items) do
+                            if it.enabled then
+                                local st = SHOP_TRACK[it.name]
+                                if not (st and st.skip) then
+                                    totalN = totalN + 1
+                                    if st and st.met then
+                                        doneN = doneN + 1
+                                    else
+                                        missing[#missing + 1] = string.format("%s(%s/%s)",
+                                            it.name,
+                                            st and tostring(st.cur) or "?",
+                                            st and tostring(st.target) or "?")
+                                    end
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end
+    return totalN > 0 and doneN >= totalN, doneN, totalN, missing
+end
+
+-- 进度签名：所有商品当前等级之和（这一轮有没有变强）
+local function shop_progress_sig()
+    local sig = 0
+    for _, st in pairs(SHOP_TRACK) do
+        if st.cur and st.cur > 0 then sig = sig + st.cur end
+    end
+    return sig
+end
+
+-- 商店收尾：还有轮次就离开商店继续，轮次跑完就停下等待
+local function finish_shop(why)
+    local done, target = loops_done(), loops_target()
+    -- 关键：只有点「完成」服务器才结算消耗；在商店界面退游戏等于没买
+    log(why .. "；点「完成」提交消耗")
+    leave_shop()
+    wait(1.5)
+    -- 有些版本调装商店没有「完成」按钮，只有左上返回；leave_shop() 没生效时兜底
+    if screen() == "调装商店" then
+        log("调装商店仍在，点左上返回离开")
+        click("HeaderUi/LeftTop/Title/BackButton")
+        wait(1.5)
+        if screen() == "调装商店" then
+            click("HeaderUi/LeftTop/Title/BackButton")
+            wait(1.5)
+        end
+    end
+    if loops_until_done() then
+        local cfg = cfg_shop()
+        local all_done, doneN, totalN, missing = shop_targets_summary(cfg)
+        if totalN == 0 then
+            log("目标完成模式：没有可统计的目标，回退到固定次数逻辑")
+        elseif all_done then
+            stop_all(string.format("%s；目标全部完成（%d/%d），已提交并离开商店", why, doneN, totalN))
+            return
+        else
+            local sig = shop_progress_sig()
+            if SHOP_PROGRESS.last == nil or sig > SHOP_PROGRESS.last then
+                SHOP_PROGRESS.last = sig
+                SHOP_PROGRESS.stall = 0
+            else
+                SHOP_PROGRESS.stall = SHOP_PROGRESS.stall + 1
+            end
+            local miss = table.concat(missing, "、")
+            if SHOP_PROGRESS.stall >= 3 then
+                stop_all(string.format("连续 %d 轮没有进展（目标 %d/%d），已停止。未完成：%s",
+                    SHOP_PROGRESS.stall, doneN, totalN, miss))
+                return
+            end
+            if target > 0 and done >= target then
+                stop_all(string.format("达到循环上限 %d 次，目标 %d/%d 未完成：%s", target, doneN, totalN, miss))
+                return
+            end
+            tr("目标 %d/%d，未完成：%s；继续下一轮", doneN, totalN, miss)
+            return
+        end
+    end
+
+    if target > 0 and done < target then
+        log(string.format("进度 %d/%d，继续下一轮", done, target))
+        return
+    end
+    stop_all(string.format("%s；已完成 %d/%d 轮，已提交并离开商店", why, done, target))
+end
+function shop()
+    local cfg = cfg_shop()
+    SHOP_TRACK = {}
+    log("商店开始，类别数 " .. tostring(#cfg))
+    log(string.format("诊断：倍率=%s | 矿=%d", tostring(multiplier()), ore_now()))
+
+    ensure_multiplier(1)
+    wait(0.6)
+
+    local bought = 0
+    for _, cat in ipairs(cfg) do
+        if not cat.disabled and TAB[cat.key] then
+            click(TAB[cat.key])
+            wait(0.8)
+            local variant = VARIANT[cat.key]
+            wait_rows(variant, 2.0)
+            for si = 1, #cat.subs do
+                local sub = cat.subs[si]
+                if sub.enabled then
+                    click("CategoryButton ScrollView/Content/" .. (si - 1))
+                    wait(0.6)
+                    local rows = wait_rows(variant, 3.0)
+                    log(string.format("%s/%s 行数=%d", cat.key, sub.name, #rows))
+                    if #rows > 0 then
+                        bought = bought + buy_sub(cat.key, sub, rows, variant)
+                    end
+                    if ore_now() == 0 then
+                        finish_shop("矿已用尽")
+                        return
+                    end
+                end
+            end
+        end
+    end
+
+    local left = ore_now()
+    if left > 0 then
+        log(string.format("余额 %d，尝试投入有等级商品", left))
+        bought = bought + spend_rest(cfg)
+    end
+
+    log(string.format("商店处理完成：共购买 %d 次，矿剩余 %d", bought, ore_now()))
+    finish_shop(string.format("商店处理完成（共 %d 次，余额 %d）", bought, ore_now()))
+end
+
+-- ============================================================
+-- 三、区域校验（只在「迷宫探索」界面被调用）
+-- ============================================================
+
+function area(limit)
+    local want = area_want()
+    if want <= 0 then
+        area_ok()
+        return
+    end
+    limit = limit or 0
+
+    -- 一直重试，直到区域切对为止（这是迷宫流程的第一道门，没切对就不该往下跑）。
+    -- 每 5 轮提示一次，方便你看到卡在哪；手动改好后它会自己继续，不用重开。
+    local attempt, warned = 0, 0
+    while true do
+        attempt = attempt + 1
+        if limit > 0 and attempt > limit then
+            log(string.format("区域校验放弃（已试 %d 轮，当前 %s，目标 %d）", limit, tostring(area_current()), want))
+            return
+        end
+        local cur = area_current()
+        log(string.format("区域检查（第 %d 轮）：当前=%s 目标=%s", attempt, tostring(cur), tostring(want)))
+        if cur == want then
+            area_ok()
+            tr("区域已匹配：%d", want)
+            return
+        end
+
+        if area_step then
+            for _ = 1, 60 do
+                local cur2 = area_current()
+                if cur2 == want then break end
+                area_step(cur2 < want and 1 or -1)
+                wait(0.35)
+            end
+            if area_current() == want then
+                area_ok()
+                tr("区域切换成功：%d", want)
+                return
+            end
+        end
+        select_area(want)
+
+        -- 选择后等文本刷新再读（文本扫描约 1.5 秒一次）
+        for i = 1, 16 do
+            wait(0.3)
+            if area_current() == want then break end
+        end
+        if area_current() == want then
+            area_ok()
+            tr("区域切换成功：%d", want)
+            return
+        end
+
+        log("本轮没切过去，当前=" .. tostring(area_current()))
+        if attempt - warned >= 5 then
+            warned = attempt
+            notice(string.format("区域切换失败（当前 %s，目标 %d），继续重试中", tostring(area_current()), want))
+            wait(2.0)
+        end
+    end
+end
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+-- ============================================================
+-- 四、异常分支：迷宫没打完就结算了（打不过/撤退）→ 提醒用户，但照常购买
+-- ============================================================
+
+local SETTLE_BAD = { "失败", "撤退", "中断", "未达成", "未能", "放弃", "败北" }
+
+function on_screen(name)
+    if name ~= "迷宫结算" then return end
+
+    local hits = {}
+    for _, s in ipairs(texts()) do
+        local str = tostring(s)
+        for _, k in ipairs(SETTLE_BAD) do
+            if str:find(k, 1, true) then
+                hits[#hits + 1] = str
+                break
+            end
+        end
+    end
+
+    if #hits > 0 then
+        local msg = "迷宫未能通关：" .. table.concat(hits, " / ")
+        log(msg)
+        notice(msg .. "（仍会照常结算购买）")
+    else
+        log("到达迷宫结算（未见失败关键字）")
+    end
+end
+
+-- ============================================================
+-- 五、迷宫决策循环
+--   引擎每次扫描都会驱动本文件的 run()（协程，内部可 wait），
+--   所以「路线选哪条 / 遗物选哪张 / 事件选哪个」全部写在这里，
+--   改完存盘即生效，不需要重编译插件。规则（rules.txt）继续负责
+--   战斗跳过、结算、商店这些固定流程。
+--
+--   决策时读到的界面数据：
+--     队伍血量   CharacterIconContainer/Hp/Text (TMP)  → "95%"
+--     队伍 EX    CharacterIconContainer/Ex/Text (TMP)  → "100%"
+--     迷宫深度   ProgressPercent/ProgressText          → "<size=50>9</size>/15"
+--     遗物候选   Relics/Container/RelicCard (n)/Container/HeadText + Detail/DetailText
+--     已持有遗物 ScrollView Variant Relic/Content/<n>（只有图标和 ×N）
+-- ============================================================
+
+-- ===== 调参入口 =====
+-- 决策阈值统一在 MAZE 的“决策阈值”段；路线基础分在 route_score；遗物分在 RELIC_TABLE。
+-- 逻辑里尽量不要再写裸数字，新增阈值先加到 MAZE，再引用。
+local MAZE = {
+    -- 抓界面：默认关闭（全界面 capture 会反复扫 UI + 写文件，战斗时明显卡）
+    capture = false,
+    -- 详细日志：默认关闭；需要排查时改 true（只写 BepInEx，不写 maze.log）
+    verbose = false,
+    capture_max = 120,
+    capture_skip = { ["-"] = true, [""] = true },
+
+    -- 决策开关。关掉就完全不干预，交回 rules.txt（旧行为）
+    relic_on = true,
+    route_on = true,
+
+    -- 事件格子还没做事件选项处理（ItemSelection/HelpDecision），
+    -- 先不主动进 EVENT，免得卡住；等事件逻辑写完再开
+    event_on = false,
+    -- 外援（HELP）：地图 HELP 格和 BOSS 后的支援是同一套界面，
+    -- 都能借到自己的其他角色/社团成员，所以 HELP 仍然值得走。
+    help_on = true,
+    -- HELP 路线在高难的额外权重（基础 40 + 45 = 85 > BATTLE 65）
+    help_bonus = 45,
+    -- 支援界面：默认不自动点「离开」，先停在界面做决策
+    helper_auto_leave = true,
+    -- 类型/属性槽优先级（屏幕从左到右：物理/EN/敏捷）
+    helper_type_priority = { "Physical", "EN", "Agility" },
+    helper_try_all_types = true,
+    -- 迷宫内商店：卖遗物，高难局必须买（用户实测：买遗物 + 打 Boss 增援才能过 110）
+    shop_on = true,
+    -- 只买分数不低于这个值的遗物
+    shop_min_score = 70,
+    -- 最多花掉当前矿的这一比例：商店只买「必要」的，
+    -- 大头留给结算后的调装商店升永久等级（用户要求）
+    shop_spend_ratio = 0.6,
+    -- 每次进店最多买几件
+    shop_max_buys = 2,
+    -- 队伍均血低于这个值，回复/减伤类才算「必要」
+    shop_need_hp = 80,
+    -- 高难区域（>=100）时，血量低于这个值就买回复类（实测 生命核心 是通关关键）
+    shop_need_hp_hard = 90,
+    -- 每局迷宫商店最多花多少矿（剩下的留给结算后的调装升级）
+    run_spend_cap = 600,
+    -- 高难区域（>= help_hard_area）才考虑进外援节点
+    help_hard_only = true,
+    help_hard_area = 100,
+    -- 外援判据（最小版）：满员 + 近满血 + 候选明显弱 → 跳过不换
+    helper_healthy_hp = 80,      -- 最低血 >= 此值算「近满血」
+    helper_skip_score = 150,     -- 候选分 < 此值算「明显弱」（仅在满员+近满血时跳过）
+    -- 已废弃：风险战现在由 choose_route 按队伍血量动态评分，不再看区域
+    risky_hard = false,
+    -- 已废弃：协同遗物加成保留在 choose_route 里
+    risky_synergy = false,
+    -- 每 N 局回迷宫主界面做一次区域校验（0 = 不校验，跟随游戏当前区域）
+    -- 实测：选了 110 后游戏仍然在 111 开跑（只能从当前最高区域开始），所以默认关闭
+    area_check_every = 1,
+    -- 每次脚本重载后，第一次到出击准备界面时回主界面校验一次区域（用于切回 110 这种整10区域）
+    area_check_once = false,
+    -- 已通关的关卡可以「跳过战斗」，省时间（未通关的点了无效，所以只点 enabled 的按钮）
+    skip_on = true,
+    -- BOSS 战不跳过：中途 BOSS 战必出支援，跳过硬打少一个强力角色
+    skip_boss = false,
+
+    -- 遗物都没有关键词命中时的保底：点第几张（1=左，2=中，3=右）
+    relic_fallback = 3,
+
+    -- 路线类型基础分（越大越想走）。可被队伍状态修正
+    -- RISKY_BATTLE=60：风险战给矿多，满血优先；低血/Boss 前由 choose_route 扣分让位
+    -- BOSS_BATTLE 结束会给「增援」，所以比普通 BATTLE 更值；SHOP 能买遗物，价值也上调
+    route_score = { EVENT = 70, REST = 55, SHOP = 62, BOSS_BATTLE = 66, BATTLE = 50, HELP = 40, RISKY_BATTLE = 60 },
+    route_default_score = 40,
+
+    -- ---------- 决策阈值（统一在这里调，别再在逻辑里写裸数字） ----------
+    -- 单位：HP 为百分比；depth 是 ProgressText 的分子（不是地图层）
+    -- Boss：地图层 5/10/15；进度分子 3/8/13（比地图层少 2）
+    boss_interval = 5,
+    boss_progress_mod = 3,
+    boss_map_offset = 2,
+    boss_window_start = 2,       -- 2/3/4 为 Boss 窗口，3 为 Boss 本体
+    low_hp = 70,                 -- 低于此血量算「残血」
+    heal_floor_hp = 75,          -- 低于此血量时，回复类遗物给保底分
+    -- 风险战：满血优先，低血让位给事件/休息
+    risky_full_hp = 80,
+    risky_full_min_hp = 60,
+    risky_mid_hp = 65,
+    risky_mid_min_hp = 45,
+    risky_full_bonus = 50,
+    risky_mid_bonus = 5,
+    risky_low_penalty = 80,
+    risky_boss_hp = 90,
+    risky_boss_penalty = 25,
+    risky_revive_bonus = 30,
+    risky_synergy_bonus = 25,
+    risky_elite_bonus = 20,
+    -- 高难/低胜率：第一场 Boss 前避战发育
+    risk_early_avoid_area = 110,   -- 区域 >= 此值时算高难
+    risk_early_min_runs = 2,       -- 至少打过几局才看胜率
+    risk_early_fail_rate = 0.5,    -- 前期失败率 >= 此值算「低胜率」
+    risk_early_hp = 90,            -- 前期血量 >= 此值才算「够强」
+    risk_early_min_hp = 75,
+    risk_early_penalty = 65,       -- 低胜率前期的风险战扣分
+    -- 其他路线
+    rest_low_hp = 65,
+    rest_mid_hp = 80,
+    rest_high_hp = 90,
+    rest_low_bonus = 45,
+    rest_mid_bonus = 25,
+    rest_high_penalty = 25,
+    rest_boss_hp = 95,
+    rest_boss_bonus = 25,
+    battle_safe_hp = 70,
+    battle_safe_bonus = 15,
+    event_low_hp = 45,
+    event_low_penalty = 10,
+}
+
+-- 离线测试/临时覆盖用：定义全局 MAZE_CFG 即可改上面的开关
+if type(MAZE_CFG) == "table" then
+    for k, v in pairs(MAZE_CFG) do MAZE[k] = v end
+end
+
+VERBOSE = (MAZE.verbose == true)
+
+-- 读写决策开关：maze_cfg("event_on") / maze_cfg("event_on", true)
+function maze_cfg(k, v)
+    if v == nil then return MAZE[k] end
+    MAZE[k] = v
+    if k == "verbose" then VERBOSE = (v == true) end
+    return v
+end
+
+-- 运行时状态（跨界面保存）
+local S = {
+    spent = 0,          -- 本局迷宫商店总花费（用来控制别把矿花光，留给调装）
+    hp = {},            -- 每个角色的 HP%
+    ex = {},
+    depth = 0,          -- 当前第几格
+    max_depth = 0,      -- 这次迷宫总共几格
+    relics = {},        -- 自己选过的遗物名
+    last_screen = "",
+    relic_picks = {},
+    area_runs = {},         -- 每区域总局数（本次会话）
+    area_early_fails = {},  -- 每区域「第一场 Boss 前失败」局数
+    own_chars = nil,        -- 自己角色快照：masterId -> {name,type,attr,pos,role,rarity,level,power}
+    club_chars = nil,       -- 社团支援快照：masterId -> 同上（取最高版本）
+    own_ts = 0,
+    club_ts = 0,
+}
+
+local function strip_tags(s)
+    if not s then return "" end
+    return (s:gsub("<.->", ""))
+end
+
+local function to_num(s)
+    if not s then return nil end
+    return tonumber(strip_tags(tostring(s)):match("[-%d%.]+"))
+end
+
+local function to_pct(s)
+    if not s then return nil end
+    return tonumber(tostring(s):match("(%d+)%s*%%"))
+end
+
+local function items_matching(sub)
+    local out = {}
+    local list = text_items and text_items() or {}
+    for _, it in ipairs(list) do
+        if it.path and it.path:find(sub, 1, true) then out[#out + 1] = it end
+    end
+    return out
+end
+
+-- 队伍血量（1~5 号位，值是百分比）
+local function read_team()
+    local hp, ex = {}, {}
+    for _, it in ipairs(items_matching("CharacterIconContainer")) do
+        local p = it.path
+        -- 跳过带 (1) 后缀的重复节点，只要主数值节点
+        if not p:find("/Hp/Text (TMP) (1)", 1, true) and p:find("/Hp/Text (TMP)", 1, true) then
+            local v = to_pct(it.text)
+            if v then hp[#hp + 1] = v end
+        elseif not p:find("/Ex/Text (TMP) (1)", 1, true) and p:find("/Ex/Text (TMP)", 1, true) then
+            local v = to_pct(it.text)
+            if v then ex[#ex + 1] = v end
+        end
+    end
+    return hp, ex
+end
+
+local function read_depth()
+    for _, it in ipairs(items_matching("ProgressPercent/ProgressText")) do
+        local a, b = strip_tags(it.text):match("(%d+)%s*/%s*(%d+)")
+        if a then
+            S.depth = tonumber(a)
+            S.max_depth = tonumber(b)
+            return true
+        end
+    end
+    return false
+end
+
+local function avg_hp()
+    if #S.hp == 0 then return -1 end
+    local sum = 0
+    for _, v in ipairs(S.hp) do sum = sum + v end
+    return sum / #S.hp
+end
+
+local function min_hp()
+    if #S.hp == 0 then return -1 end
+    local m = 999
+    for _, v in ipairs(S.hp) do if v < m then m = v end end
+    return m
+end
+
+-- ---------- 遗物评分 ----------
+-- >>> RELIC_TABLE  （由 research/relics/apply_ratings.py 从 relics.xlsx 生成，别手改）
+local RELIC_TABLE = {
+    ["擦除者"] = { score = 120, note = "有成长，前期拿到效果还不错" },   -- S
+    ["精英增幅"] = { score = 120, note = "前期看到必选的成长遗物，拿到后，有机会就需要打风险战斗" },   -- S
+    ["龙宫矿核心"] = { score = 120, note = "有把握通过迷宫的时候，必选的遗物，如果打高难，没把握通过，选择有风险" },   -- S
+    ["倒计时口哨"] = { score = 80, note = "自动评级（按你的风格推断，待复核）" },   -- A
+    ["共鸣"] = { score = 80, note = "虽然消耗资源，但增伤效果还不错" },   -- A
+    ["商店促销（未使用）"] = { score = 80, note = "未解锁。商店全场5折，经济收益翻倍" },   -- A
+    ["四重选择器（未使用）"] = { score = 80, note = "未解锁。遗物选项+1，稳定的强度提升" },   -- A
+    ["复苏"] = { score = 100, note = "防暴毙；实测两局通关都是复苏x2" },   -- A
+    ["失落赌注"] = { score = 80, note = "自动评级（按你的风格推断，待复核）" },   -- A
+    ["战斗同步"] = { score = 80, note = "自动评级（按你的风格推断，待复核）" },   -- A
+    ["收藏家"] = { score = 80, note = "自动评级（按你的风格推断，待复核）" },   -- A
+    ["暗影长袍"] = { score = 80, note = "自动评级（按你的风格推断，待复核）" },   -- A
+    ["欧米伽矿物"] = { score = 80, note = "自动评级（按你的风格推断，待复核）" },   -- A
+    ["派对拼盘"] = { score = 80, note = "自动评级（按你的风格推断，待复核）" },   -- A
+    ["混沌之球"] = { score = 80, note = "自动评级（按你的风格推断，待复核）" },   -- A
+    ["灵魂契约书"] = { score = 80, note = "自动评级（按你的风格推断，待复核）" },   -- A
+    ["爆裂"] = { score = 80, note = "能有效降低队伍损伤的遗物，优先度较高" },   -- A
+    ["珍稀化石"] = { score = 80, note = "自动评级（按你的风格推断，待复核）" },   -- A
+    ["绝对切断"] = { score = 80, note = "自动评级（按你的风格推断，待复核）" },   -- A
+    ["肉搏连击"] = { score = 80, note = "自动评级（按你的风格推断，待复核）" },   -- A
+    ["能量链接"] = { score = 80, note = "自动评级（按你的风格推断，待复核）" },   -- A
+    ["脉冲齿轮"] = { score = 80, note = "自动评级（按你的风格推断，待复核）" },   -- A
+    ["重力子"] = { score = 80, note = "自动评级（按你的风格推断，待复核）" },   -- A
+    ["龙宫收藏"] = { score = 80, note = "自动评级（按你的风格推断，待复核）" },   -- A
+    ["8A3C660E305B3088"] = { score = 50, note = "自动评级（按你的风格推断，待复核）" },   -- B
+    ["傲气"] = { score = 50, note = "自动评级（按你的风格推断，待复核）" },   -- B
+    ["免疫减益"] = { score = 50, note = "自动评级（按你的风格推断，待复核）" },   -- B
+    ["共鸣核心"] = { score = 50, note = "自动评级（按你的风格推断，待复核）" },   -- B
+    ["军团之魂"] = { score = 50, note = "回复数值还行" },   -- B
+    ["力量（物理）"] = { score = 50, note = "自动评级（按你的风格推断，待复核）" },   -- B
+    ["半鱼人之鳞片"] = { score = 50, note = "自动评级（按你的风格推断，待复核）" },   -- B
+    ["南瓜灯"] = { score = 50, note = "自动评级（按你的风格推断，待复核）" },   -- B
+    ["原力（EN）"] = { score = 50, note = "自动评级（按你的风格推断，待复核）" },   -- B
+    ["原力（敏捷）"] = { score = 50, note = "自动评级（按你的风格推断，待复核）" },   -- B
+    ["双重连击"] = { score = 50, note = "也就boss战可能用的出来，收益不是那么高" },   -- B
+    ["增幅齿轮"] = { score = 50, note = "自动评级（按你的风格推断，待复核）" },   -- B
+    ["增幅齿轮（可爱）"] = { score = 50, note = "自动评级（按你的风格推断，待复核）" },   -- B
+    ["增幅（勇猛）"] = { score = 50, note = "自动评级（按你的风格推断，待复核）" },   -- B
+    ["增幅（机敏）"] = { score = 50, note = "自动评级（按你的风格推断，待复核）" },   -- B
+    ["增幅（聪慧）"] = { score = 50, note = "自动评级（按你的风格推断，待复核）" },   -- B
+    ["增幅（逗趣）"] = { score = 50, note = "自动评级（按你的风格推断，待复核）" },   -- B
+    ["强化封印（害羞）"] = { score = 50, note = "自动评级（按你的风格推断，待复核）" },   -- B
+    ["强欲契约书"] = { score = 50, note = "自动评级（按你的风格推断，待复核）" },   -- B
+    ["影院套餐"] = { score = 50, note = "自动评级（按你的风格推断，待复核）" },   -- B
+    ["快速代码"] = { score = 50, note = "自动评级（按你的风格推断，待复核）" },   -- B
+    ["怠惰"] = { score = 90, note = "七つの大罪：攻击+50%（kamigame 推荐）" },   -- B
+    ["愤怒的契约书"] = { score = 50, note = "自动评级（按你的风格推断，待复核）" },   -- B
+    ["护甲外壳"] = { score = 50, note = "自动评级（按你的风格推断，待复核）" },   -- B
+    ["新星终结"] = { score = 50, note = "自动评级（按你的风格推断，待复核）" },   -- B
+    ["无声设备"] = { score = 50, note = "自动评级（按你的风格推断，待复核）" },   -- B
+    ["暴食"] = { score = 50, note = "自动评级（按你的风格推断，待复核）" },   -- B
+    ["暴食契约书"] = { score = 50, note = "自动评级（按你的风格推断，待复核）" },   -- B
+    ["最终"] = { score = 95, note = "七つの大罪最优：开局满 EX（kamigame 推荐）" },   -- B
+    ["极限风暴"] = { score = 50, note = "自动评级（按你的风格推断，待复核）" },   -- B
+    ["欧米伽之门"] = { score = 50, note = "降低血线，比较有用" },   -- B
+    ["欧米伽插头"] = { score = 50, note = "自动评级（按你的风格推断，待复核）" },   -- B
+    ["欧米伽矿"] = { score = 50, note = "自动评级（按你的风格推断，待复核）" },   -- B
+    ["死灵之书"] = { score = 50, note = "自动评级（按你的风格推断，待复核）" },   -- B
+    ["沉没的宝箱"] = { score = 50, note = "自动评级（按你的风格推断，待复核）" },   -- B
+    ["沉默的布谷鸟钟"] = { score = 50, note = "自动评级（按你的风格推断，待复核）" },   -- B
+    ["狂暴"] = { score = 50, note = "自动评级（按你的风格推断，待复核）" },   -- B
+    ["猫耳帽"] = { score = 50, note = "自动评级（按你的风格推断，待复核）" },   -- B
+    ["相位转移"] = { score = 50, note = "自动评级（按你的风格推断，待复核）" },   -- B
+    ["石英炼金术"] = { score = 50, note = "自动评级（按你的风格推断，待复核）" },   -- B
+    ["破损的黄金像"] = { score = 50, note = "自动评级（按你的风格推断，待复核）" },   -- B
+    ["神奇金块"] = { score = 50, note = "自动评级（按你的风格推断，待复核）" },   -- B
+    ["神秘液体"] = { score = 50, note = "自动评级（按你的风格推断，待复核）" },   -- B
+    ["神秘贝壳"] = { score = 50, note = "自动评级（按你的风格推断，待复核）" },   -- B
+    ["精力充沛能量饮料"] = { score = 50, note = "自动评级（按你的风格推断，待复核）" },   -- B
+    ["绝对领域"] = { score = 50, note = "没啥选的可以考虑" },   -- B
+    ["美丽泡泡"] = { score = 50, note = "自动评级（按你的风格推断，待复核）" },   -- B
+    ["落泪的女神像"] = { score = 50, note = "自动评级（按你的风格推断，待复核）" },   -- B
+    ["虚空护甲"] = { score = 50, note = "伤害较高可以选" },   -- B
+    ["蜂巢护盾"] = { score = 50, note = "自动评级（按你的风格推断，待复核）" },   -- B
+    ["谜团圆球"] = { score = 50, note = "自动评级（按你的风格推断，待复核）" },   -- B
+    ["负向位移"] = { score = 50, note = "自动评级（按你的风格推断，待复核）" },   -- B
+    ["超载突袭"] = { score = 50, note = "开局可以削减一些血量，有效减轻战损" },   -- B
+    ["镜面反射"] = { score = 50, note = "补点伤害" },   -- B
+    ["闪耀的半鱼人之鳞片"] = { score = 50, note = "自动评级（按你的风格推断，待复核）" },   -- B
+    ["零号护盾"] = { score = 50, note = "自动评级（按你的风格推断，待复核）" },   -- B
+    ["风险插槽"] = { score = 50, note = "自动评级（按你的风格推断，待复核）" },   -- B
+    ["驱动圣药"] = { score = 50, note = "自动评级（按你的风格推断，待复核）" },   -- B
+    ["驱魔"] = { score = 50, note = "虽然消耗资源，但有效防暴毙了，数值不错" },   -- B
+    ["下压力"] = { score = 25, note = "防暴毙用" },   -- C
+    ["傲慢契约书"] = { score = 25, note = "自动评级（按你的风格推断，待复核）" },   -- C
+    ["动力流"] = { score = 25, note = "自动评级（按你的风格推断，待复核）" },   -- C
+    ["可疑的金锤"] = { score = 25, note = "自动评级（按你的风格推断，待复核）" },   -- C
+    ["吸收"] = { score = 25, note = "自动评级（按你的风格推断，待复核）" },   -- C
+    ["哈尔护盾"] = { score = 25, note = "boss战有点用，可以降低一些伤害" },   -- C
+    ["嫉妒"] = { score = 25, note = "自动评级（按你的风格推断，待复核）" },   -- C
+    ["完美打击"] = { score = 25, note = "自动评级（按你的风格推断，待复核）" },   -- C
+    ["巨大毒翼"] = { score = 25, note = "自动评级（按你的风格推断，待复核）" },   -- C
+    ["强化封印"] = { score = 25, note = "自动评级（按你的风格推断，待复核）" },   -- C
+    ["微型能量（EN）"] = { score = 25, note = "自动评级（按你的风格推断，待复核）" },   -- C
+    ["微型能量（敏捷）"] = { score = 25, note = "自动评级（按你的风格推断，待复核）" },   -- C
+    ["微型能量（物理）"] = { score = 25, note = "自动评级（按你的风格推断，待复核）" },   -- C
+    ["微量增幅（勇猛）"] = { score = 25, note = "自动评级（按你的风格推断，待复核）" },   -- C
+    ["微量增幅（可爱）"] = { score = 25, note = "自动评级（按你的风格推断，待复核）" },   -- C
+    ["微量增幅（害羞）"] = { score = 25, note = "自动评级（按你的风格推断，待复核）" },   -- C
+    ["微量增幅（机敏）"] = { score = 25, note = "自动评级（按你的风格推断，待复核）" },   -- C
+    ["微量增幅（聪慧）"] = { score = 25, note = "自动评级（按你的风格推断，待复核）" },   -- C
+    ["微量增幅（逗趣）"] = { score = 25, note = "自动评级（按你的风格推断，待复核）" },   -- C
+    ["怠惰的契约书"] = { score = 25, note = "自动评级（按你的风格推断，待复核）" },   -- C
+    ["情绪增幅"] = { score = 25, note = "自动评级（按你的风格推断，待复核）" },   -- C
+    ["护盾破碎"] = { score = 25, note = "自动评级（按你的风格推断，待复核）" },   -- C
+    ["推进极限"] = { score = 25, note = "自动评级（按你的风格推断，待复核）" },   -- C
+    ["新星再生"] = { score = 25, note = "自动评级（按你的风格推断，待复核）" },   -- C
+    ["暗黑护盾"] = { score = 25, note = "自动评级（按你的风格推断，待复核）" },   -- C
+    ["暴怒"] = { score = 25, note = "自动评级（按你的风格推断，待复核）" },   -- C
+    ["核心力量"] = { score = 25, note = "数值比较低" },   -- C
+    ["梦魇娃娃"] = { score = 25, note = "自动评级（按你的风格推断，待复核）" },   -- C
+    ["死亡之环"] = { score = 25, note = "自动评级（按你的风格推断，待复核）" },   -- C
+    ["死亡代码"] = { score = 25, note = "两个遗物换一次属性翻倍，到后期倒是可以选" },   -- C
+    ["死灵炼金"] = { score = 25, note = "自动评级（按你的风格推断，待复核）" },   -- C
+    ["死灵烙印"] = { score = 25, note = "自动评级（按你的风格推断，待复核）" },   -- C
+    ["水生植物"] = { score = 25, note = "自动评级（按你的风格推断，待复核）" },   -- C
+    ["沉重铁锚"] = { score = 25, note = "自动评级（按你的风格推断，待复核）" },   -- C
+    ["治疗限制"] = { score = 25, note = "自动评级（按你的风格推断，待复核）" },   -- C
+    ["活力核心"] = { score = 25, note = "持续恢复，有一定作用，没什么续航可以选" },   -- C
+    ["烈焰地狱"] = { score = 25, note = "自动评级（按你的风格推断，待复核）" },   -- C
+    ["烤肉"] = { score = 25, note = "自动评级（按你的风格推断，待复核）" },   -- C
+    ["煌光之翼"] = { score = 25, note = "自动评级（按你的风格推断，待复核）" },   -- C
+    ["生命之力"] = { score = 25, note = "防暴毙用" },   -- C
+    ["生命核心"] = { score = 110, note = "实测高难关键：最大HP+14% 且完全恢复HP" },   -- C
+    ["祈愿石像"] = { score = 25, note = "自动评级（按你的风格推断，待复核）" },   -- C
+    ["神秘液体X"] = { score = 25, note = "自动评级（按你的风格推断，待复核）" },   -- C
+    ["精炼纯水"] = { score = 25, note = "自动评级（按你的风格推断，待复核）" },   -- C
+    ["精英增幅+"] = { score = 25, note = "自动评级（按你的风格推断，待复核）" },   -- C
+    ["脉冲"] = { score = 25, note = "不知道怪给的debuff降低的数值，缺伤害的时候可以选" },   -- C
+    ["脉冲力场"] = { score = 25, note = "发动有条件，触发频率低" },   -- C
+    ["色欲契约书"] = { score = 25, note = "自动评级（按你的风格推断，待复核）" },   -- C
+    ["苍草盆栽"] = { score = 25, note = "自动评级（按你的风格推断，待复核）" },   -- C
+    ["蠕虫粉碎"] = { score = 25, note = "防暴毙用" },   -- C
+    ["诅咒之环"] = { score = 25, note = "自动评级（按你的风格推断，待复核）" },   -- C
+    ["贪婪"] = { score = 25, note = "自动评级（按你的风格推断，待复核）" },   -- C
+    ["超光子驱动"] = { score = 25, note = "自动评级（按你的风格推断，待复核）" },   -- C
+    ["速度封印"] = { score = 25, note = "自动评级（按你的风格推断，待复核）" },   -- C
+    ["野兽肉"] = { score = 25, note = "自动评级（按你的风格推断，待复核）" },   -- C
+    ["钓鱼竿"] = { score = 25, note = "自动评级（按你的风格推断，待复核）" },   -- C
+    ["零度闪光"] = { score = 25, note = "自动评级（按你的风格推断，待复核）" },   -- C
+    ["霜冻肉"] = { score = 25, note = "自动评级（按你的风格推断，待复核）" },   -- C
+    ["鲜血法球"] = { score = 25, note = "自动评级（按你的风格推断，待复核）" },   -- C
+    ["黄金像"] = { score = 25, note = "自动评级（按你的风格推断，待复核）" },   -- C
+    ["七彩的录音笔"] = { score = 10, note = "自动评级（按你的风格推断，待复核）" },   -- E
+    ["丰收"] = { score = 10, note = "基本不会考虑的遗物，因为休息比较少，而且也不会一直休息，要两次休息才能有收益，收益还是随机的" },   -- E
+    ["共鸣核心+"] = { score = 10, note = "自动评级（按你的风格推断，待复核）" },   -- E
+    ["千佑留的录音笔"] = { score = 10, note = "自动评级（按你的风格推断，待复核）" },   -- E
+    ["反转黄金像"] = { score = 10, note = "自动评级（按你的风格推断，待复核）" },   -- E
+    ["可疑铁砧"] = { score = 10, note = "自动评级（按你的风格推断，待复核）" },   -- E
+    ["增幅诅咒"] = { score = 10, note = "自动评级（按你的风格推断，待复核）" },   -- E
+    ["学员会长的咖喱"] = { score = 10, note = "自动评级（按你的风格推断，待复核）" },   -- E
+    ["微型增幅齿轮"] = { score = 10, note = "自动评级（按你的风格推断，待复核）" },   -- E
+    ["护甲诅咒"] = { score = 10, note = "自动评级（按你的风格推断，待复核）" },   -- E
+    ["拉米的录音机"] = { score = 10, note = "自动评级（按你的风格推断，待复核）" },   -- E
+    ["某处的钥匙"] = { score = 10, note = "自动评级（按你的风格推断，待复核）" },   -- E
+    ["梅露的录音笔"] = { score = 10, note = "自动评级（按你的风格推断，待复核）" },   -- E
+    ["水晶"] = { score = 10, note = "自动评级（按你的风格推断，待复核）" },   -- E
+    ["清澈泉水"] = { score = 10, note = "自动评级（按你的风格推断，待复核）" },   -- E
+    ["生命提升"] = { score = 10, note = "自动评级（按你的风格推断，待复核）" },   -- E
+    ["生命烙印"] = { score = 10, note = "自动评级（按你的风格推断，待复核）" },   -- E
+    ["生命诅咒"] = { score = 10, note = "自动评级（按你的风格推断，待复核）" },   -- E
+    ["白奈的录音笔"] = { score = 10, note = "自动评级（按你的风格推断，待复核）" },   -- E
+    ["突然死亡口哨"] = { score = 10, note = "自动评级（按你的风格推断，待复核）" },   -- E
+    ["粉色马卡龙"] = { score = 10, note = "自动评级（按你的风格推断，待复核）" },   -- E
+    ["缤纷马卡龙"] = { score = 10, note = "自动评级（按你的风格推断，待复核）" },   -- E
+    ["能量电池"] = { score = 10, note = "没什么用，一般不会休息" },   -- E
+    ["苍草种子"] = { score = 10, note = "自动评级（按你的风格推断，待复核）" },   -- E
+    ["装甲齿轮"] = { score = 10, note = "一般不休息，没啥用" },   -- E
+    ["装甲齿轮+"] = { score = 10, note = "自动评级（按你的风格推断，待复核）" },   -- E
+    ["褪色的球体"] = { score = 10, note = "自动评级（按你的风格推断，待复核）" },   -- E
+    ["褪色的羽翼"] = { score = 10, note = "自动评级（按你的风格推断，待复核）" },   -- E
+    ["褪色的鳞片"] = { score = 10, note = "自动评级（按你的风格推断，待复核）" },   -- E
+    ["速度诅咒"] = { score = 10, note = "自动评级（按你的风格推断，待复核）" },   -- E
+    ["遭遇战"] = { score = 10, note = "自动评级（按你的风格推断，待复核）" },   -- E
+    ["金长刀"] = { score = 10, note = "自动评级（按你的风格推断，待复核）" },   -- E
+    ["黏糊的泥块"] = { score = 10, note = "自动评级（按你的风格推断，待复核）" },   -- E
+    ["三位一体AP"] = { score = 5, note = "3回合很难进到，只有boss战有用" },   -- D
+    ["不设防指虎"] = { score = 5, note = "自动评级（按你的风格推断，待复核）" },   -- D
+    ["伤害减免"] = { score = 5, note = "没什么使用空间，就算用到了，自己可能也是残血了" },   -- D
+    ["冰糖葫芦"] = { score = 5, note = "自动评级（按你的风格推断，待复核）" },   -- D
+    ["双重元素"] = { score = 5, note = "自动评级（按你的风格推断，待复核）" },   -- D
+    ["嫉妒契约书"] = { score = 5, note = "自动评级（按你的风格推断，待复核）" },   -- D
+    ["小型蠕虫粉碎"] = { score = 5, note = "自动评级（按你的风格推断，待复核）" },   -- D
+    ["微型相位转移"] = { score = 5, note = "自动评级（按你的风格推断，待复核）" },   -- D
+    ["护甲纹章"] = { score = 5, note = "自动评级（按你的风格推断，待复核）" },   -- D
+    ["护甲限制"] = { score = 5, note = "自动评级（按你的风格推断，待复核）" },   -- D
+    ["擦除者＋"] = { score = 5, note = "自动评级（按你的风格推断，待复核）" },   -- D
+    ["斯卡拉糖葫芦"] = { score = 5, note = "自动评级（按你的风格推断，待复核）" },   -- D
+    ["新星恢复"] = { score = 5, note = "用处不大" },   -- D
+    ["旧羊皮纸"] = { score = 5, note = "自动评级（按你的风格推断，待复核）" },   -- D
+    ["欧米伽石（勇猛）"] = { score = 5, note = "自动评级（按你的风格推断，待复核）" },   -- D
+    ["欧米伽石（可爱）"] = { score = 5, note = "自动评级（按你的风格推断，待复核）" },   -- D
+    ["欧米伽石（害羞）"] = { score = 5, note = "自动评级（按你的风格推断，待复核）" },   -- D
+    ["欧米伽石（机敏）"] = { score = 5, note = "自动评级（按你的风格推断，待复核）" },   -- D
+    ["欧米伽石（聪慧）"] = { score = 5, note = "自动评级（按你的风格推断，待复核）" },   -- D
+    ["欧米伽石（逗趣）"] = { score = 5, note = "自动评级（按你的风格推断，待复核）" },   -- D
+    ["生命之壳"] = { score = 5, note = "自动评级（按你的风格推断，待复核）" },   -- D
+    ["生命爆发"] = { score = 5, note = "数值给的比较低，HP在迷宫没什么用，最多前期选项太烂，防暴毙" },   -- D
+    ["生锈黑斧"] = { score = 5, note = "自动评级（按你的风格推断，待复核）" },   -- D
+    ["神秘物件"] = { score = 5, note = "自动评级（按你的风格推断，待复核）" },   -- D
+    ["系统修复"] = { score = 5, note = "自动评级（按你的风格推断，待复核）" },   -- D
+    ["速度限制"] = { score = 5, note = "自动评级（按你的风格推断，待复核）" },   -- D
+    ["银长刀"] = { score = 5, note = "自动评级（按你的风格推断，待复核）" },   -- D
+    ["骨鱼"] = { score = 5, note = "自动评级（按你的风格推断，待复核）" },   -- D
+}
+-- <<< RELIC_TABLE
+
+-- kw 命中即加分；phase 表示只在某阶段有效：
+--   early = 只在前期值钱（成长类），late = 后期更值钱（爆发类）
+local RELIC_RULES = {
+    { kw = { "复活", "苏生", "复生", "再生", "再起", "不屈" }, w = 90, tag = "revive" },
+    { kw = { "成长", "每场战斗", "每次战斗", "战斗后", "累积", "层数" }, w = 55, tag = "growth" },
+    { kw = { "最大HP", "护盾", "减伤", "受到伤害", "防御", "恢复", "回复", "治疗" }, w = 45, tag = "defense" },
+    { kw = { "攻击力", "暴击", "伤害", "增幅", "技能", "AP" }, w = 40, tag = "offense" },
+    { kw = { "龙宫矿", "报酬", "掉落", "金币" }, w = 25, tag = "economy" },
+}
+
+-- 迷宫阶段：按进度比例划分；不在逻辑里写 0.35/0.7
+local PHASE = { early_max = 0.35, late_min = 0.7 }
+
+local function phase_of()
+    if S.max_depth <= 0 then return "mid" end
+    local r = S.depth / S.max_depth
+    if r <= PHASE.early_max then return "early" end
+    if r >= PHASE.late_min then return "late" end
+    return "mid"
+end
+
+-- 遗物类别：按名字+描述识别，用于「阶段性优先级」加权
+-- 用户的策略：前期优先回复 + 防暴毙，顺带找攻击/速度；后期才堆输出
+local RELIC_TAGS = {
+    { tag = "revive",  kw = { "复活", "苏生", "复生", "不屈", "免死", "再起" } },
+    { tag = "heal",    kw = { "恢复", "回复", "治疗", "治愈", "完全恢复", "最大HP" } },
+    { tag = "defense", kw = { "护盾", "减伤", "受到伤害", "防御", "装甲", "降低" } },
+    { tag = "speed",   kw = { "速度", "行动" } },
+    { tag = "attack",  kw = { "攻击力", "暴击", "技能威力", "威力", "增幅", "伤害" } },
+    { tag = "growth",  kw = { "成长", "每场战斗", "每次战斗", "战斗后", "累积", "层数" } },
+    { tag = "economy", kw = { "龙宫矿", "报酬", "掉落" } },
+}
+
+local function relic_tags(card)
+    local text = tostring(card.name or "") .. " " .. tostring(card.detail or "")
+    local out = {}
+    for _, r in ipairs(RELIC_TAGS) do
+        for _, k in ipairs(r.kw) do
+            if text:find(k, 1, true) then
+                out[r.tag] = true
+                break
+            end
+        end
+    end
+    return out
+end
+
+-- 本次运行是否已经拿过某一类遗物（用名字关键词粗判）
+local function owns_any(kws)
+    for _, name in ipairs(S.relics) do
+        local t = tostring(name)
+        for _, k in ipairs(kws) do
+            if t:find(k, 1, true) then return true end
+        end
+    end
+    return false
+end
+
+local function owns_count(kws)
+    local n = 0
+    for _, name in ipairs(S.relics) do
+        local t = tostring(name)
+        for _, k in ipairs(kws) do
+            if t:find(k, 1, true) then n = n + 1; break end
+        end
+    end
+    return n
+end
+
+-- 地图层的 Boss 是 5/10/15；但 ProgressText 的分子是 3/8/13（比地图层少 2）
+-- 所以按进度分子取模：3/8/13 是 Boss 本体，2/7/12 是 Boss 前一层
+local function boss_soon()
+    local d = S.depth
+    if d <= 0 then return false end
+    return d % MAZE.boss_interval >= MAZE.boss_window_start
+end
+
+-- 遗物评分的固定权重：基础分 / 阶段倍率 / 保底分
+local RELIC_BASE = { revive = 90, heal = 55, defense = 45, attack = 45, speed = 35, growth = 55, economy = 25 }
+local RELIC_MULT = {
+    early_survival = 1.3,
+    early_growth = 1.25,
+    early_growth_hard = 1.5,
+    early_attack = 0.95,
+    late_growth = 0.3,
+    late_attack_speed = 1.15,
+    hard_attack = 1.35,
+    hard_speed = 1.2,
+    hard_economy = 0.5,
+    low_hp_heal = 1.3,
+    low_hp_economy = 0.6,
+    missing_revive = 1.4,
+    revive_hard = 1.2,
+    boss_revive = 1.5,
+    boss_heal = 1.2,
+}
+local RELIC_FLOOR = { heal_low_hp = 60, revive_normal = 80, revive_hard = 110 }
+
+local function score_relic(card)
+    local tags = relic_tags(card)
+    local phase = phase_of()
+    local ahp = avg_hp()
+    local hard_area = MAZE.help_hard_area or 100
+    local hits = {}
+
+    -- 基础分：优先用人工评级表，没有就按类别给基础分
+    local base
+    local rated = card.name and RELIC_TABLE[card.name]
+    if rated then
+        base = rated.score or 0
+    else
+        base = 0
+        for _, tag in ipairs({ "revive", "heal", "defense", "attack", "speed", "growth", "economy" }) do
+            if tags[tag] then base = base + (RELIC_BASE[tag] or 0) end
+        end
+    end
+
+    -- 阶段性加权（用户实测策略：动态，不是固定优先级）
+    local mult = 1.0
+    if phase == "early" then
+        if tags.heal or tags.revive or tags.defense then
+            mult = mult * RELIC_MULT.early_survival
+            hits[#hits + 1] = "前期生存"
+        end
+        if tags.growth then
+            mult = mult * ((area_want() >= hard_area) and RELIC_MULT.early_growth_hard or RELIC_MULT.early_growth)
+        end
+        if tags.attack then mult = mult * RELIC_MULT.early_attack end
+    elseif phase == "late" then
+        if tags.growth then mult = mult * RELIC_MULT.late_growth end
+        if tags.attack or tags.speed then mult = mult * RELIC_MULT.late_attack_speed end
+    end
+
+    -- 高难区域：伤害不够会在回合上限翻车，攻击/速度额外加权
+    if area_want() >= hard_area then
+        if tags.attack then mult = mult * RELIC_MULT.hard_attack; hits[#hits + 1] = "高难输出" end
+        if tags.speed then mult = mult * RELIC_MULT.hard_speed end
+        if tags.economy then mult = mult * RELIC_MULT.hard_economy end
+    end
+
+    -- 队伍状态加权
+    if ahp >= 0 and ahp < MAZE.low_hp then
+        if tags.heal or tags.defense then
+            mult = mult * RELIC_MULT.low_hp_heal
+            hits[#hits + 1] = "残血"
+        end
+        if tags.economy then mult = mult * RELIC_MULT.low_hp_economy end
+    end
+
+    -- 还没有复活/防暴毙，且过了前期：补一张保险
+    if tags.revive and phase ~= "early" and not owns_any({ "复活", "苏生", "复生", "复苏", "不屈" }) then
+        mult = mult * RELIC_MULT.missing_revive
+        hits[#hits + 1] = "缺保险"
+    end
+
+    -- 残血时，回复类保底分（评级表里被低估也要能买到）
+    if tags.heal and ahp >= 0 and ahp < MAZE.heal_floor_hp and base < RELIC_FLOOR.heal_low_hp then
+        base = RELIC_FLOOR.heal_low_hp
+        hits[#hits + 1] = "保底回复"
+    end
+    local revive_floor = (area_want() >= hard_area) and RELIC_FLOOR.revive_hard or RELIC_FLOOR.revive_normal
+    if tags.revive and base < revive_floor then
+        base = revive_floor
+        hits[#hits + 1] = "保底防暴毙"
+    end
+    if tags.revive and area_want() >= hard_area then
+        mult = mult * RELIC_MULT.revive_hard
+    end
+
+    -- Boss 窗口：复活和回满更值钱
+    if boss_soon() then
+        if tags.revive and owns_count({ "复活", "苏生", "复生", "复苏", "不屈" }) < 1 then
+            mult = mult * RELIC_MULT.boss_revive
+            hits[#hits + 1] = "Boss前缺复活"
+        elseif tags.heal then
+            mult = mult * RELIC_MULT.boss_heal
+        end
+    end
+
+    local sc = base * mult
+    if rated and rated.note and rated.note ~= "" then
+        hits[#hits + 1] = "表:" .. rated.note
+    end
+    return sc, hits
+end
+
+local function read_relic_cards()
+    local cards = {}
+    local function slot_of(path)
+        local t = path:match("RelicCard ?%(?(%d?)%)?/Container/")
+        if not t then return nil end
+        if t == "" then return 1 end      -- RelicCard
+        return tonumber(t) + 1            -- RelicCard (1) → 2
+    end
+
+    for _, it in ipairs(items_matching("MazeRelicSelection")) do
+        local p = it.path
+        local slot = nil
+        if p:find("/Container/HeadText", 1, true) then
+            slot = slot_of(p)
+            if slot then
+                cards[slot] = cards[slot] or { slot = slot }
+                cards[slot].name = strip_tags(it.text)
+                cards[slot].btn = p:gsub("/Container/HeadText$", "/Container")
+            end
+        elseif p:find("/Container/Detail/DetailText", 1, true) then
+            slot = slot_of(p)
+            if slot then
+                cards[slot] = cards[slot] or { slot = slot }
+                cards[slot].detail = strip_tags(it.text)
+            end
+        end
+    end
+
+    local list = {}
+    for i = 1, 3 do if cards[i] and cards[i].name and cards[i].name ~= "" then list[#list + 1] = cards[i] end end
+    return list
+end
+
+local function choose_relic(cards, used)
+    local best, best_score = nil, -1
+    local report = {}
+    for _, c in ipairs(cards) do
+        if not used[c.slot] then
+            local sc, hits = score_relic(c)
+            report[#report + 1] = string.format("%d:%s=%.0f[%s]", c.slot, c.name, sc, table.concat(hits, "/"))
+            if sc > best_score then best, best_score = c, sc end
+        end
+    end
+    trv("遗物评分 %s | 深度 %d/%d 均血 %.0f%%",
+        table.concat(report, "  "), S.depth, S.max_depth, avg_hp())
+    if best and best_score > 0 then return best, best_score end
+
+    -- 全都没命中关键词：按保底张数
+    local fb = cards[MAZE.relic_fallback] or cards[#cards]
+    if fb and not used[fb.slot] then return fb, 0 end
+    for _, c in ipairs(cards) do if not used[c.slot] then return c, 0 end end
+    return nil, 0
+end
+
+-- ---------- 路线评分 ----------
+-- 结构（2026-12-03 实测）：
+--   MapScrollView Variant/Content/<列>
+--     └ Container/Layout/{Top|Center|Bottom}RputeMapCard [Variant]/BackImage  ← 可点的分支卡
+--          └ TextBack/Text (TMP)                                            ← "BATTLE"/"REST"/"EVENT"/"HELP"…
+--   注意：Top 卡片的节点名没有 " Variant"（TopRputeMapCard/BackImage），
+--   以前按 "RputeMapCard Variant/BackImage" 匹配，导致顶部那一行永远读不到，
+--   于是「只剩底部 HELP 可选」，被当成唯一选项选了外援。
+--   只有「当前节点」的那一列卡片是 interactable，其它列点不动
+--   RouteCard/Container/HeadText = 当前已选类型；点分支卡会刷新它
+-- 分支类型取「完整标签」，否则 BOSS_BATTLE 会被截成 BOSS，和 HeadText 对不上
+-- 顺序有讲究：长标签必须排在短标签前面
+local ROUTE_KINDS = { "RISKY_BATTLE", "BOSS_BATTLE", "ELITE_BATTLE", "BATTLE", "BOSS", "REST", "SHOP", "EVENT", "HELP" }
+
+local function read_route_cards()
+    local cards = {}
+    for _, it in ipairs(items_matching("RputeMapCard")) do
+        local p = it.path
+        if p:find("/BackImage/TextBack/Text (TMP)", 1, true) then
+            local col = tonumber(p:match("MapScrollView Variant/Content/(%d+)"))
+            local row = p:match("/Layout/(%a+)RputeMapCard")
+            local label = strip_tags(it.text):upper()
+            local kind = nil
+            for _, k in ipairs(ROUTE_KINDS) do
+                if label:find(k, 1, true) then kind = k break end
+            end
+            if col and row and kind then
+                local cardPath = p:gsub("/TextBack/Text %(TMP%)$", "")
+                cards[#cards + 1] = { col = col, row = row, kind = kind, path = cardPath }
+            end
+        end
+    end
+    return cards
+end
+
+-- 标记哪些分支卡当前可点（interactable）
+local function mark_clickable(cards)
+    local byPath = {}
+    for _, b in ipairs(buttons and buttons() or {}) do
+        if b.path then byPath[b.path] = b end
+    end
+    for _, c in ipairs(cards) do
+        local b = byPath[c.path]
+        c.enabled = b and b.enabled or false
+        if b then c.x, c.y = b.x, b.y end
+    end
+    return cards
+end
+
+local function choose_route(cards)
+    local ahp, mhp = avg_hp(), min_hp()
+    local best, best_score = nil, -1e9
+    local report = {}
+    local function skipped(c)
+        if c.kind == "EVENT" and not MAZE.event_on then return true end
+        if c.kind == "HELP" and not MAZE.help_on then
+            -- 高难区域（用户：高难一定要用支援）才把它当候选
+            if not (MAZE.help_hard_only and area_want() >= (MAZE.help_hard_area or 100)) then
+                return true
+            end
+        end
+        if c.kind == "SHOP" and not MAZE.shop_on then return true end
+        return false
+    end
+
+    for _, c in ipairs(cards) do
+        local skip = skipped(c)
+        if c.enabled and not skip then
+            local sc = MAZE.route_score[c.kind] or MAZE.route_default_score
+            if c.kind == "RISKY_BATTLE" then
+                -- 用户策略：风险战优先（龙宫矿多），但血量不足时让位给休息/事件
+                if ahp >= MAZE.risky_full_hp and mhp >= MAZE.risky_full_min_hp then
+                    sc = sc + MAZE.risky_full_bonus
+                elseif ahp >= MAZE.risky_mid_hp and mhp >= MAZE.risky_mid_min_hp then
+                    sc = sc + MAZE.risky_mid_bonus
+                else
+                    sc = sc - MAZE.risky_low_penalty
+                end
+                -- Boss 前血量不满：不要把队伍打残进 Boss
+                if boss_soon() and ahp < MAZE.risky_boss_hp then
+                    sc = sc - MAZE.risky_boss_penalty
+                end
+                -- 高难/低胜率：第一场 Boss 前避战发育
+                local area = S.last_area or area_want()
+                local runs = S.area_runs[area] or 0
+                local fails = S.area_early_fails[area] or 0
+                local history_bad = runs >= MAZE.risk_early_min_runs
+                    and fails / runs >= MAZE.risk_early_fail_rate
+                local early = S.depth < MAZE.boss_progress_mod
+                local hard = area >= MAZE.risk_early_avoid_area or history_bad
+                local strong = ahp >= MAZE.risk_early_hp and mhp >= MAZE.risk_early_min_hp
+                    and owns_any({ "复活", "苏生", "不屈", "精英增幅", "欧米伽之门" })
+                if early and hard and not strong then
+                    sc = sc - MAZE.risk_early_penalty
+                end
+                -- 有复活类遗物时，风险战的安全边际更高
+                for _, r in ipairs(S.relics) do
+                    if r:find("复活", 1, true) or r:find("苏生", 1, true) or r:find("不屈", 1, true) then
+                        sc = sc + MAZE.risky_revive_bonus
+                        break
+                    end
+                end
+                -- 风险战协同遗物：欧米伽之门（敌方 HP -25%）、黄金像（出撃给矿）
+                if owns_any({ "欧米伽之门", "黄金像" }) then
+                    sc = sc + MAZE.risky_synergy_bonus
+                end
+                -- 精英增幅：选择风险战斗可获得额外遗物，滚雪球
+                if owns_any({ "精英增幅" }) then
+                    sc = sc + MAZE.risky_elite_bonus
+                end
+            elseif c.kind == "REST" then
+                if ahp < MAZE.rest_low_hp then sc = sc + MAZE.rest_low_bonus end
+                -- 高难：中低血量（rest_low_hp~rest_mid_hp）也值得停下来回血
+                if area_want() >= (MAZE.help_hard_area or 100)
+                    and ahp >= MAZE.rest_low_hp and ahp < MAZE.rest_mid_hp then
+                    sc = sc + MAZE.rest_mid_bonus
+                end
+                if ahp >= MAZE.rest_high_hp then sc = sc - MAZE.rest_high_penalty end
+                -- Boss 前把血补满更值钱
+                if boss_soon() and ahp >= 0 and ahp < MAZE.rest_boss_hp then
+                    sc = sc + MAZE.rest_boss_bonus
+                end
+            elseif c.kind == "HELP" then
+                -- 外援：借高练度角色，高难优先
+                if MAZE.help_hard_only and area_want() >= (MAZE.help_hard_area or 100) then
+                    sc = sc + (MAZE.help_bonus or 45)
+                end
+            elseif c.kind == "BATTLE" or c.kind == "BOSS" then
+                if ahp >= MAZE.battle_safe_hp then sc = sc + MAZE.battle_safe_bonus end
+            elseif c.kind == "EVENT" then
+                if ahp < MAZE.event_low_hp then sc = sc - MAZE.event_low_penalty end
+            end
+            report[#report + 1] = string.format("%s=%.0f", c.kind, sc)
+            if sc > best_score then best, best_score = c, sc end
+        end
+    end
+
+    -- 只剩没有策略的类型（EVENT/HELP/SHOP）时不主动点，
+    -- 交回 rules.txt 点右下「路线选择」走游戏默认项：
+    -- 硬点这类节点等于替游戏做了个我们不会评估的决定（外援就是这样被选进去的）。
+    if not best then
+        local all = {}
+        for _, c in ipairs(cards) do
+            if c.enabled then all[#all + 1] = c.kind end
+        end
+        if #all > 0 then
+            tr("路线只剩无策略类型（%s），交回规则点默认", table.concat(all, "/"))
+            return nil, -1e9
+        end
+    end
+
+    if #report == 0 then return nil, -1e9 end
+    trv("路线评分 %s | 深度 %d/%d 均血 %.0f%%",
+        table.concat(report, " "), S.depth, S.max_depth, ahp)
+    return best, best_score
+end
+local function current_route_head()
+    for _, it in ipairs(items_matching("MazeRouteSelection/Container/RouteCard/Container/HeadText")) do
+        return strip_tags(it.text):upper()
+    end
+    return ""
+end
+
+-- 轮询等 HeadText 变成目标类型（文本扫描约 1.5 秒一次，不能点完立刻读）
+local function wait_route_head(kind, timeout)
+    local n = math.floor((timeout or 3.0) / 0.3)
+    for _ = 1, n do
+        if current_route_head() == kind then return true end
+        wait(0.3)
+    end
+    return current_route_head() == kind
+end
+
+-- ---------- 各界面处理 ----------
+local handling = nil          -- 当前脚本正在接管的界面
+local handle_since = 0
+local relic_used = {}
+local relic_try = 0
+local relic_since = nil
+
+local function release(s)
+    if handling then
+        handling = nil
+        relic_since = nil
+        block_rules(false)
+        tr("交回 rules.txt（离开 %s）", tostring(s))
+    end
+end
+
+local function handle_relic()
+    local ok, err = pcall(function()
+        -- 超时/次数保护：脚本卡在遗物界面时把控制权还给 rules.txt，别把跑图卡死
+        if relic_since == nil then relic_since = clock and clock() or 0; relic_try = 0 end
+        if clock and (clock() - relic_since) > 8.0 then
+            logf("遗物界面处理超时，交回 rules.txt")
+            relic_used = {}; relic_since = nil; release("选遗物")
+            return
+        end
+        if relic_try >= 4 then
+            logf("遗物已尝试 %d 次仍未离开，交回 rules.txt", relic_try)
+            relic_used = {}; relic_try = 0; relic_since = nil; release("选遗物")
+            return
+        end
+
+        block_rules(true)
+        handling = "选遗物"
+        local hp, ex = read_team()
+        if #hp > 0 then S.hp = hp end
+        if #ex > 0 then S.ex = ex end
+        read_depth()
+
+        local cards = read_relic_cards()
+        if #cards == 0 then
+            -- 界面还没渲染完整，下一轮再看
+            return
+        end
+        local pick, score = choose_relic(cards, relic_used)
+        if not pick then
+            relic_used = {}
+            pick, score = choose_relic(cards, relic_used)
+        end
+        if not pick then return end
+
+        relic_try = relic_try + 1
+        relic_used[pick.slot] = true
+        tr("选遗物 #%d「%s」（分 %.0f）", pick.slot, tostring(pick.name), score)
+        click_label(pick.name)
+        wait(1.0)
+        if screen() == "选遗物" then
+            click(pick.btn)
+            wait(0.8)
+        end
+        if screen() ~= "选遗物" then
+            S.relics[#S.relics + 1] = pick.name
+            relic_used = {}
+            relic_try = 0
+            relic_since = nil
+            release("选遗物")
+        end
+    end)
+    if not ok then logf("handle_relic 出错: %s", tostring(err)) end
+end
+
+local route_try = 0
+local route_since = nil
+local route_obs_sig = ""
+
+local function handle_route()
+    local ok, err = pcall(function()
+        -- 路线界面也在读队伍状态，顺手更新一次
+        local hp = read_team()
+        if #hp > 0 then S.hp = hp end
+        read_depth()
+
+        local cards = mark_clickable(read_route_cards())
+        local pick, score = choose_route(cards)
+
+        if not pick then
+            -- 认不出可点的分支：不接管，让 rules.txt 走默认
+            if handling then release("路线选择") end
+            return
+        end
+
+        if not MAZE.route_on then
+            local sig = pick.kind .. "@" .. tostring(pick.col)
+            if sig ~= route_obs_sig then
+                route_obs_sig = sig
+                logf("路线（只观察）：可点 %s，分 %.0f", pick.kind, score)
+            end
+            return
+        end
+
+        if route_since == nil then route_since = clock and clock() or 0; route_try = 0 end
+        if clock and (clock() - route_since) > 12.0 then
+            logf("路线处理超时，交回 rules.txt")
+            route_since = nil; route_try = 0; release("路线选择")
+            return
+        end
+        if route_try >= 4 then
+            logf("路线已尝试 %d 次仍未离开，交回 rules.txt", route_try)
+            route_since = nil; route_try = 0; release("路线选择")
+            return
+        end
+
+        block_rules(true)
+        handling = "路线选择"
+
+        -- 关键：HeadText 可能是上一条路线的残留（文本扫描 1.5 秒才刷新一次），
+        -- 所以永远先点卡片，再等 HeadText 真的变成目标类型，最后才确认。
+        local head = current_route_head()
+        route_try = route_try + 1
+        tr("选路线 %s（分 %.0f，当前 %s）→ 点卡片", pick.kind, score, head)
+        click(pick.path)
+
+        local matched = wait_route_head(pick.kind, 3.0)
+        if not matched and pick.x and pick.y then
+            -- 合成点击没生效：按屏幕坐标补一次
+            local vp = viewport and viewport() or { w = 1920, h = 1080 }
+            click_at(pick.x / vp.w, pick.y / vp.h)
+            matched = wait_route_head(pick.kind, 3.0)
+        end
+        if matched then
+            tr("路线已选中 %s", pick.kind)
+        else
+            tr("卡片点了但 HeadText 仍是 %s，按现状确认（可能被游戏改回默认）", current_route_head())
+        end
+
+        if screen() == "路线选择" then
+            click("RouteSelectButton")
+            wait(1.2)
+        end
+        if screen() ~= "路线选择" then
+            route_since = nil; route_try = 0
+            release("路线选择")
+        end
+    end)
+    if not ok then logf("handle_route 出错: %s", tostring(err)) end
+end
+
+-- ---------- 迷宫事件（MazeEvent：休息「片刻安宁」/ 选项事件）----------
+-- screen() 对这类界面只认得「未知」，所以按路径判断。
+-- 结构（实测）：
+--   选项页：MazeEvent/Container/DecisionContainer/DecisionLayout/Selections/SelectionContainerN/SelectionN
+--   结果页：MazeEvent/Container/OutcomeContainer/ButtonContainer/Button Variant Next
+--   坑：结果页里仍然留着选项文字（例如「进行休息」），所以必须先判结果页。
+local EVENT_ROOT = "GameUi/Maze/MazeEvent/"
+
+local function is_event_screen()
+    for _, it in ipairs(items_matching(EVENT_ROOT)) do
+        if it.path and it.path:find("/Container/", 1, true) then return true end
+    end
+    return false
+end
+
+local function event_outcome_button()
+    for _, b in ipairs(buttons and buttons() or {}) do
+        local p = b.path or ""
+        if p:find(EVENT_ROOT, 1, true) and p:find("OutcomeContainer/ButtonContainer/Button Variant Next", 1, true) then
+            return b
+        end
+    end
+    return nil
+end
+
+local function event_options()
+    local labels = {}
+    for _, it in ipairs(items_matching(EVENT_ROOT)) do
+        local p = it.path or ""
+        local base = p:match("^(.-/Selections/SelectionContainer%d+/Selection%d+)/Text")
+        if base then labels[base] = strip_tags(it.text) end
+    end
+
+    local out = {}
+    for _, b in ipairs(buttons and buttons() or {}) do
+        local p = b.path or ""
+        if p:find(EVENT_ROOT, 1, true) then
+            local base = p:match("^(.-/Selections/SelectionContainer(%d+)/Selection(%d+))$")
+            if base then
+                out[#out + 1] = {
+                    path = p,
+                    label = labels[base] or strip_tags(b.label or ""),
+                    group = tonumber(b.path:match("SelectionContainer(%d+)") or "0"),
+                }
+            end
+        end
+    end
+    return out
+end
+
+local EVENT_PREFER = { "遗物", "宝物", "宝箱", "龙宫矿", "强化", "获得", "报酬", "攻击力", "技能" }
+local EVENT_AVOID = { "休息", "休整", "睡眠", "离开", "放弃", "撤退" }
+
+local function score_event_option(opt)
+    local label = opt.label or ""
+    local sc = 0
+    for _, k in ipairs(EVENT_PREFER) do
+        if label:find(k, 1, true) then sc = sc + 30 end
+    end
+    for _, k in ipairs(EVENT_AVOID) do
+        if label:find(k, 1, true) then
+            sc = sc - 25
+            -- 残血时休息才有意义
+            if avg_hp() >= 0 and avg_hp() < 55 then sc = sc + 40 end
+        end
+    end
+    return sc
+end
+
+local event_try = 0
+local event_since = nil
+
+local function handle_event()
+    local ok, err = pcall(function()
+        if event_since == nil then event_since = clock and clock() or 0; event_try = 0 end
+        if clock and (clock() - event_since) > 12.0 then
+            tr("事件界面处理超时，交回 rules.txt")
+            event_since = nil; event_try = 0; release("事件")
+            return
+        end
+        if event_try >= 4 then
+            tr("事件已尝试 %d 次仍未离开，交回 rules.txt", event_try)
+            event_since = nil; event_try = 0; release("事件")
+            return
+        end
+
+        block_rules(true)
+        handling = "事件"
+
+        local hp = read_team()
+        if #hp > 0 then S.hp = hp end
+        read_depth()
+
+        -- 结果页优先：直接点「下一步」
+        local nx = event_outcome_button()
+        if nx then
+            event_try = event_try + 1
+            tr("事件结果页 → 下一步（均血 %.0f%%）", avg_hp())
+            click("OutcomeContainer/ButtonContainer/Button Variant Next")
+            wait(1.3)
+            if not is_event_screen() then
+                event_since = nil; event_try = 0; release("事件")
+            end
+            return
+        end
+
+        -- 选项页
+        local opts = event_options()
+        if #opts == 0 then return end
+
+        local best, best_score, report = nil, -1e9, {}
+        for _, o in ipairs(opts) do
+            local sc = score_event_option(o)
+            report[#report + 1] = string.format("%s=%.0f", o.label, sc)
+            if sc > best_score then best, best_score = o, sc end
+        end
+        if not best then return end
+
+        event_try = event_try + 1
+        tr("事件选项：%s → 选「%s」(%.0f)", table.concat(report, " / "), best.label, best_score)
+        click(best.path)
+        wait(1.5)
+
+        -- 选完应该出结果页
+        if is_event_screen() then
+            local n2 = event_outcome_button()
+            if n2 then
+                click("OutcomeContainer/ButtonContainer/Button Variant Next")
+                wait(1.3)
+            end
+        end
+        if not is_event_screen() then
+            event_since = nil; event_try = 0; release("事件")
+        end
+    end)
+    if not ok then logf("handle_event 出错: %s", tostring(err)) end
+end
+
+-- ---------- 战力侦察（关卡准备界面）----------
+-- 出击前游戏会显示双方「总战力」和每个角色的战斗力，这是最可靠的胜率依据。
+-- 采集下来用于「RISKY vs BATTLE 到底难多少」的建模。
+local function ends_with(s, suf)
+    return s and #s >= #suf and s:sub(-#suf) == suf
+end
+
+local function parse_power(s)
+    if not s then return nil end
+    s = strip_tags(tostring(s)):gsub("[,%s]", "")
+    local num, unit = s:match("^(%d+%.?%d*)([KMB]?)$")
+    if not num then return nil end
+    local v = tonumber(num)
+    if not v then return nil end
+    if unit == "K" then v = v * 1000
+    elseif unit == "M" then v = v * 1000000
+    elseif unit == "B" then v = v * 1000000000 end
+    return math.floor(v + 0.5)
+end
+
+local scout_last_screen = nil
+local scout_logged = false
+
+local function scout_battle()
+    local player, enemy, title = nil, nil, ""
+    local pslots, eslots = {}, {}
+    for _, it in ipairs(text_items()) do
+        local p = it.path or ""
+        if p:find("QuestPreparation", 1, true) then
+            if ends_with(p, "/VsBack/Player/PlayerPower") then
+                player = parse_power(it.text)
+            elseif ends_with(p, "/VsBack/PveBack/Enemy/EnemyPower") then
+                enemy = parse_power(it.text)
+            elseif ends_with(p, "/QuestInfoPanel/InfoLayout/TitleBack/Mask/Body") then
+                title = strip_tags(it.text)
+            elseif p:find("PartyOrganization/Slots/", 1, true)
+                and ends_with(p, "Container/Parts/BottomRight/Text") then
+                local slot = tonumber(p:match("Slots/(%d+)"))
+                local v = parse_power(it.text)
+                if slot and v then
+                    if p:find("PlayerPartyOrganization", 1, true) then
+                        pslots[slot] = v
+                    elseif p:find("EnemyPartyOrganization", 1, true) then
+                        eslots[slot] = v
+                    end
+                end
+            end
+        end
+    end
+    -- 迷宫里的出击准备只显示我方战力（敌方隐藏），所以敌方缺失也要记录
+    if not player then return end
+    if scout_logged then return end
+    scout_logged = true
+    local function slots_str(t)
+        local out = {}
+        for i = 0, 5 do
+            if t[i] then out[#out + 1] = tostring(t[i]) end
+        end
+        return table.concat(out, "/")
+    end
+    if enemy and enemy > 0 then
+        trv("战力侦察 关卡=%s 我方=%d 敌方=%d 比=%.2f 我方位=%s 敌方位=%s",
+            title ~= "" and title or "?", player, enemy, player / enemy,
+            slots_str(pslots), slots_str(eslots))
+    else
+        trv("战力侦察 关卡=%s 我方=%d 敌方=隐藏 我方位=%s",
+            title ~= "" and title or "?", player, slots_str(pslots))
+    end
+end
+
+-- ---------- 结算侦察 ----------
+local settle_logged = false
+
+local function scout_settle()
+    if settle_logged then return end
+    local depth, maxd, kills, ore, area = nil, nil, nil, nil, nil
+    for _, it in ipairs(text_items()) do
+        local p = it.path or ""
+        if p:find("MazeSearchResult", 1, true) then
+            local t = strip_tags(it.text)
+            if p:find("/ProgressInfo/Container/Progress/Container/Text", 1, true) then
+                local a, b = t:match("(%d+)%s*/%s*(%d+)")
+                if a then depth, maxd = tonumber(a), tonumber(b) end
+                area = tonumber(t:match("第(%d+)"))
+            elseif p:find("DefeatedCount", 1, true) then
+                kills = tonumber(t:match("(%d+)"))
+            elseif p:find("TotalVolume/TotalVolumeText", 1, true) then
+                ore = tonumber(t:match("(%d+)"))
+            end
+        end
+    end
+    if not depth then return end
+    settle_logged = true
+    local failed = false
+    for _, it in ipairs(text_items()) do
+        local t = strip_tags(it.text or "")
+        for _, k in ipairs(SETTLE_BAD) do
+            if t:find(k, 1, true) then failed = true; break end
+        end
+        if failed then break end
+    end
+    if maxd and depth < maxd then failed = true end
+    tr("结算：区域=%s 深度=%d/%d 击杀=%s 最终矿=%s 商店花费=%d 末血=%d%% failed=%s buys=%d",
+        tostring(area), depth, maxd, tostring(kills), tostring(ore), S.spent or 0, avg_hp(),
+        tostring(failed), S.buys or 0)
+    S.spent = 0
+    S.buys = 0
+    S.runs = (S.runs or 0) + 1
+    -- 记录本区域「前期是否失败」：用于高难时避战发育
+    local a = area or area_want()
+    if a then
+        S.last_area = a
+        S.area_runs[a] = (S.area_runs[a] or 0) + 1
+        if failed and depth <= MAZE.boss_progress_mod then
+            S.area_early_fails[a] = (S.area_early_fails[a] or 0) + 1
+        end
+    end
+    -- 首战失败连败：depth<=1 且失败才算；通过第一场就清零
+    if failed and depth <= 1 then
+        S.first_fail_streak = (S.first_fail_streak or 0) + 1
+        tr("首战失败连败=%d", S.first_fail_streak)
+        if S.first_fail_streak >= (MAZE.first_fail_stop or 10) then
+            S.stop_reason = "首战连续失败达到上限，数值不足，需要养成"
+            tr("停止：%s", S.stop_reason)
+            if block_rules then block_rules(true) end
+            if auto_pause then pcall(auto_pause, S.stop_reason) end
+            handling = S.stop_reason
+        end
+    elseif depth and depth > 1 then
+        S.first_fail_streak = 0
+    end
+end
+
+-- ---------- 迷宫内商店：用龙宫矿买遗物 ----------
+-- 结构（实测）：
+--   MazeShop/Container/RelicContainer/ScrollView Variant/Content/<n>/
+--     Head/NameText            遗物名
+--     DetailText               描述
+--     Container/Layout/PriceText        价格（CanceledPriceText 是划掉的原价）
+--     Container/Button Variant RelicCommodity   购买按钮
+--   MazeShop/Container/OreAmount/AmountText   当前矿
+--   离开：MazeShop/Container/ButtonContainer/LeaveButtonContainer/Button Variant Leave
+local MAZE_SHOP = "GameUi/Maze/MazeShop/"
+
+local function read_shop_relics()
+    local items, ore = {}, nil
+    for _, it in ipairs(text_items()) do
+        local p = it.path or ""
+        if p:find(MAZE_SHOP, 1, true) then
+            local slot = tonumber(p:match("/RelicContainer/ScrollView Variant/Content/(%d+)"))
+            if slot then
+                local e = items[slot] or { slot = slot }
+                items[slot] = e
+                local txt = strip_tags(it.text)
+                if ends_with(p, "/Head/NameText") then
+                    e.name = txt
+                elseif ends_with(p, "/DetailText") then
+                    e.detail = txt
+                elseif ends_with(p, "/Container/Layout/PriceText") then
+                    e.price = tonumber(txt:match("(%d+)"))
+                end
+            elseif p:find("/OreAmount/AmountText", 1, true) then
+                ore = tonumber((strip_tags(it.text):gsub("[,%s]", "")))
+            end
+        end
+    end
+    for _, b in ipairs(buttons and buttons() or {}) do
+        local p = b.path or ""
+        local slot = tonumber(p:match("/Content/(%d+)/Container/Button Variant RelicCommodity"))
+        if slot and items[slot] then
+            items[slot].btn = p
+            items[slot].can = b.enabled
+        end
+    end
+    local list = {}
+    for _, e in pairs(items) do
+        if e.name and e.btn then list[#list + 1] = e end
+    end
+
+    table.sort(list, function(a, b) return a.slot < b.slot end)
+    return list, ore
+end
+
+local shop_entry_logged = nil
+local shop_try = 0
+local shop_since = nil
+local shop_ore_est = nil      -- 本地估算余额：买完立刻扣，避免界面文本延迟导致重复买/超支
+
+local function handle_maze_shop()
+    local ok, err = pcall(function()
+        if shop_since == nil then shop_since = clock and clock() or 0; shop_try = 0 end
+        if (S.spent or 0) == 0 then shop_entry_logged = nil end
+        if clock and (clock() - shop_since) > 40.0 then
+            tr("迷宫商店处理超时，交回 rules.txt")
+            shop_since = nil; shop_try = 0; shop_ore_est = nil; release("迷宫内商店")
+            return
+        end
+        if shop_try >= 6 then
+            shop_since = nil; shop_try = 0; shop_ore_est = nil; release("迷宫内商店")
+            return
+        end
+
+        block_rules(true)
+        handling = "迷宫内商店"
+
+        local list, ore = read_shop_relics()
+        local hp = read_team()
+        if #hp > 0 then S.hp = hp end
+        read_depth()
+
+        if (shop_entry_logged or 0) ~= (S.depth + 1) * 1000 + (S.max_depth or 0) then
+            shop_entry_logged = (S.depth + 1) * 1000 + (S.max_depth or 0)
+            tr("进店：深度=%d/%d 矿=%s 在售=%d 本局已花=%d",
+                S.depth or 0, S.max_depth or 0, tostring(ore), list and #list or 0, S.spent or 0)
+        end
+
+        if not list or #list == 0 or not ore then
+            logf("迷宫商店读取失败：件数=%s 矿=%s", tostring(list and #list or -1), tostring(ore))
+            return
+        end
+
+        -- 界面上的矿文本刷新有延迟：取「界面值」和「本地估算」的较小者
+        if shop_ore_est == nil then shop_ore_est = ore end
+        local oreNow = math.min(ore, shop_ore_est)
+        local budget = math.floor(oreNow * (MAZE.shop_spend_ratio or 0.6))
+        local best, bestScore = nil, -1
+        for _, e in ipairs(list) do
+            if e.price and e.price <= ore and e.price <= budget then
+                local sc = score_relic({ name = e.name, detail = e.detail })
+                -- 残血时治疗类加权
+                if avg_hp() >= 0 and avg_hp() < 55 then
+                    local t = tostring(e.name or "") .. " " .. tostring(e.detail or "")
+                    if t:find("恢复", 1, true) or t:find("回复", 1, true) or t:find("治疗", 1, true) then
+                        sc = sc + 40
+                    end
+                end
+                if sc >= (MAZE.shop_min_score or 55) and sc > bestScore then
+                    best, bestScore = e, sc
+                end
+            end
+        end
+
+        -- 只有「必要」才买：缺回复/减伤（残血）或缺防暴毙，或者分数特别高
+        local function necessary(e)
+            local t = relic_tags(e)
+            local need = false
+            local need_hp = MAZE.shop_need_hp or 80
+            if area_want() >= 100 then need_hp = MAZE.shop_need_hp_hard or 90 end
+            -- Boss 前（深度 2~4 / 7~9 / 12~14）：不满血就补
+            if boss_soon() then need_hp = math.max(need_hp, 100) end
+            if (t.heal or t.defense) and avg_hp() >= 0 and avg_hp() < need_hp then
+                need = true
+            end
+            -- 高难：回满类遗物本身还加最大HP，前两个就算满血也值得买（三局通关都买了 生命核心）
+            if area_want() >= 100 and (S.depth or 0) >= 3 and t.heal and owns_count({ "生命核心", "完全恢复" }) < 2 then
+                need = true
+            end
+            -- 本局第一个回复件：至少到第 3 层再买，避免开局店把矿烧光
+            if (S.depth or 0) >= 3 and t.heal and owns_count({ "生命核心", "完全恢复", "活力核心" }) < 1 then
+                need = true
+            end
+            if t.revive and owns_count({ "复活", "苏生", "复生", "复苏", "不屈" }) < 2 then
+                need = true
+            end
+            return need
+        end
+
+        -- 持有「龙宫矿核心」时购物会让它失效，所以只买必要件
+        local keep_ore_relic = owns_any({ "龙宫矿核心" })
+        -- 本局总预算：按当前深度动态增长（depth 0→60，4→240，9→465，12→600）
+        local run_cap = math.min(MAZE.run_spend_cap or 600, 60 + 45 * (S.depth or 0))
+        if (S.spent or 0) >= run_cap then
+            tr("迷宫商店：本局已花 %d（上限 %d），剩下的留给调装", S.spent, run_cap)
+            click("MazeShop/Container/ButtonContainer/LeaveButtonContainer/Button Variant Leave")
+            wait(1.2)
+            shop_since = nil; shop_try = 0; shop_ore_est = nil
+            release("迷宫内商店")
+            return
+        end
+
+        local pick, pickScore = nil, -1
+        for _, e in ipairs(list) do
+            if e.price and e.price <= oreNow and e.can ~= false then
+                local sc = select(1, score_relic({ name = e.name, detail = e.detail }))
+                local must = necessary(e)
+                -- 保命的（残血时的回复/减伤、缺防暴毙）可以突破预算；其它受预算限制
+                local affordable = must or e.price <= budget
+                local okBuy = false
+                if must then okBuy = true
+                elseif (not keep_ore_relic) and affordable and sc >= (MAZE.shop_min_score or 70) + 30 then
+                    okBuy = true  -- 极品（持有矿加成遗物时不买）
+                end
+                if okBuy and sc > pickScore then pick, pickScore = e, sc end
+            end
+        end
+        best, bestScore = pick, pickScore
+
+        if best and (S.buys or 0) >= (MAZE.shop_max_buys or 2) then
+            tr("迷宫商店：本局已买 %d 件，剩下的留给调装", S.buys or 0)
+            best = nil
+        end
+
+        if not best then
+            tr("迷宫商店：没有值得买的（矿 %d，预算 %d，%d 件在售）", ore, budget, #list)
+            click("MazeShop/Container/ButtonContainer/LeaveButtonContainer/Button Variant Leave")
+            wait(1.2)
+            if screen() ~= "迷宫内商店" then
+                shop_since = nil; shop_try = 0; shop_ore_est = nil; release("迷宫内商店")
+            end
+            return
+        end
+
+        shop_try = shop_try + 1
+        S.spent = (S.spent or 0) + (best.price or 0)
+        S.buys = (S.buys or 0) + 1
+        trv("迷宫商店：买「%s」(%d 矿 / 余额 %d / 分 %.0f / 本局已花 %d)",
+            best.name, best.price, oreNow, bestScore, S.spent)
+        click(best.btn)
+        -- 买完立刻扣本地估算，再轮询界面余额是否真的下降
+        local before = oreNow
+        local after = math.max(0, before - (best.price or 0))
+        for i = 1, 10 do
+            wait(0.3)
+            local _, o2 = read_shop_relics()
+            if o2 and o2 < before then
+                after = o2
+                break
+            end
+        end
+        shop_ore_est = after
+        if after <= 0 then
+            tr("迷宫商店：矿已花光，离开")
+            click("MazeShop/Container/ButtonContainer/LeaveButtonContainer/Button Variant Leave")
+            wait(1.2)
+            shop_since = nil; shop_try = 0; shop_ore_est = nil
+            release("迷宫内商店")
+            return
+        end
+    end)
+    if not ok then logf("handle_maze_shop 出错: %s", tostring(err)) end
+end
+
+-- ---------- 外援/支援（借角色） ----------
+-- 真实流程（从 IL2CPP 类型表确认，2026-12-05）：
+--   1) HelpOption    -> MazeHelperSelection：选「属性/类型」（HelpSelectionOption.CanSelect）
+--   2) HelpDecision  -> MazeHelperDecision ：最多 6 张角色卡（HelpCharacterOption：名字/战力/借出者/稀有度）
+--   3) PartyFormation-> 编队（GameUi/Organization）：把助っ人编入空位
+--
+-- 旧实现只处理第 1 步，而且 rules.txt 的 leave_helper 会在候选异步加载前点「离开」，
+-- 所以实际上一次支援都没选过。现在整段由 Lua 接管，并先进入探针模式抓卡片结构。
+local EMPTY_MARKS = { "无可选", "居ません", "No selectable", "no selectable", "選択できる" }
+local helper_probe_done = false
+local helper_search_tried = false
+local helper_stage = nil
+local helper_pick_name = ""
+local HELPER_PROBE = false  -- 自动化选人
+
+local function ui_has_path(needle)
+    for _, b in ipairs(buttons and buttons() or {}) do
+        if (b.path or ""):find(needle, 1, true) then return true end
+    end
+    for _, t in ipairs(text_items and text_items() or {}) do
+        if (t.path or ""):find(needle, 1, true) then return true end
+    end
+    return false
+end
+
+local function helper_decision_present()
+    return ui_has_path("MazeHelperDecision")
+end
+
+local function helper_formation_present()
+    return ui_has_path("GameUi/Organization") or ui_has_path("MemoryOrganization")
+end
+
+local function helper_is_empty_label(t)
+    t = tostring(t or "")
+    for _, k in ipairs(EMPTY_MARKS) do
+        if t:find(k, 1, true) then return true end
+    end
+    return false
+end
+
+local function helper_type_slots()
+    local slots = {}
+    for _, b in ipairs(buttons and buttons() or {}) do
+        local p = b.path or ""
+        if p:find("MazeHelperSelection", 1, true)
+            and (p:find("CharacterTypeContainer", 1, true) or p:find("AttributeContainer", 1, true))
+            and p:find("SelectionButton", 1, true) then
+            slots[#slots + 1] = b
+        end
+    end
+    return slots
+end
+
+local function helper_leave_any()
+    -- 先关掉「探索状况」浮窗，否则它会挡住下面的「离开」
+    for _, b in ipairs(buttons and buttons() or {}) do
+        local p = b.path or ""
+        if p:find("MazeSearchStatusWindow", 1, true)
+            and (p:find("Close", 1, true) or p:find("Scale Button", 1, true)) then
+            click(p)
+            wait(0.8)
+            break
+        end
+    end
+    for _, b in ipairs(buttons and buttons() or {}) do
+        local p = b.path or ""
+        local l = tostring(b.label or "")
+        if (p:find("MazeHelperSelection", 1, true) or p:find("MazeHelperDecision", 1, true))
+            and (p:find("Leave", 1, true) or l:find("离开", 1, true) or l:find("戻", 1, true)) then
+            click(p)
+            wait(1.2)
+            return true
+        end
+    end
+    return false
+end
+
+local function helper_card_root(p)
+    p = tostring(p or "")
+    local i = p:find("/Button", 1, true)
+    if i then return p:sub(1, i - 1) end
+    return p
+end
+
+local function helper_cards()
+    local list = {}
+    for _, b in ipairs(buttons and buttons() or {}) do
+        local p = b.path or ""
+        if b.enabled and p:find("MazeHelperDecision", 1, true)
+            and not p:find("Leave", 1, true)
+            and not p:find("SearchStatus", 1, true)
+            and not p:find("Close", 1, true) then
+            list[#list + 1] = b
+        end
+    end
+    return list
+end
+
+local function helper_card_info(b)
+    local root = helper_card_root(b.path)
+    local info = { name = "", power = 0, level = 0, rarity = "", user = "", buttonText = "", btn = b }
+    local nums = {}
+    for _, t in ipairs(text_items and text_items() or {}) do
+        local p = t.path or ""
+        if p:find(root, 1, true) then
+            local s = strip_tags(t.text)
+            if p:find("nameText", 1, true) then info.name = s end
+            if p:find("powerText", 1, true) then info.power = to_num(s) or 0 end
+            if p:find("userName", 1, true) then info.user = s end
+            if p:find("buttonText", 1, true) then info.buttonText = s end
+            local r = s:match("LR%+?%d*") or s:match("UR%+?") or s:match("SSR%+?") or s:match("SR%+?")
+            if r and #r > #info.rarity then info.rarity = r end
+            local n = to_num(s)
+            if n then nums[#nums + 1] = n end
+        end
+    end
+    if info.name == "" and b.label and not helper_is_empty_label(b.label) then
+        info.name = strip_tags(b.label)
+    end
+    if info.power == 0 then
+        for _, n in ipairs(nums) do if n > info.power then info.power = n end end
+    end
+    if info.level == 0 then
+        for _, t in ipairs(text_items and text_items() or {}) do
+            local p = t.path or ""
+            if p:find(root, 1, true) and p:find("Level", 1, true) then
+                info.level = to_num(strip_tags(t.text)) or 0
+            end
+        end
+    end
+    return info
+end
+
+-- 支援评分：职责 + 稀有度 + 战力(练度) + 角色评级 + 队伍状态
+-- 职责：输出 50 / 坦克 30 / 辅助 20（控制 25；有些辅助兼输出，用 special 补）
+local ROLE_SCORE = { dps = 50, tank = 30, support = 20, control = 25, unknown = 20 }
+-- 稀有度：LR 以上只有数值差别，LR+1~5 与 LR 同档；SSR/UR 有 + 档
+local RARITY_SCORE = {
+    R = 5, ["R+"] = 8,
+    SR = 12, ["SR+"] = 15,
+    SSR = 30, ["SSR+"] = 35,
+    UR = 40, ["UR+"] = 45,
+    LR = 50,
+    unknown = 20,
+}
+-- 角色评级（GameKee LR 榜：EX/S/A/B/C/D；未评级按 20）
+local TIER_SCORE = { EX = 50, S = 40, A = 30, B = 15, C = 5, D = 0, ["—"] = 20 }
+-- 名字/称号 -> 职责/评级/角色特殊加成；先匹配短名，再匹配称号
+local HELPER_META = {
+    -- 先匹配具体称号，避免同名不同版本职责混淆
+    { pattern = "僵尸黑客", role = "dps", tier = "A", rating = 60, special = 0 },
+    { pattern = "僵尸", role = "dps", tier = "A", rating = 60, special = 0 },
+    { pattern = "暗藏渴望", role = "dps", tier = "A", rating = 40, special = 0 },
+    { pattern = "隐藏着渴望", role = "dps", tier = "A", rating = 40, special = 0 },
+    { pattern = "风纪委员会的谋略家", role = "control", tier = "C", special = 0 },
+    { pattern = "优雅的纪律之花", role = "control", tier = "D", special = 0 },
+    { pattern = "极简主义的天才黑客", role = "tank", tier = "A", special = 10 },
+    { pattern = "沙滩的谋略家", role = "tank", tier = "C", special = 5 },
+    { pattern = "纯夏", role = "dps", tier = "EX", special = 20 },
+    { pattern = "純夏", role = "dps", tier = "EX", special = 20 },
+    { pattern = "独一无二的青梅竹马", role = "dps", tier = "EX", special = 20 },
+    { pattern = "梅露", role = "support", tier = "EX", special = 15 },
+    { pattern = "桃园", role = "support", tier = "EX", special = 15 },
+    { pattern = "桃園", role = "support", tier = "EX", special = 15 },
+    { pattern = "并肩", role = "support", tier = "EX", special = 15 },
+    { pattern = "尤利娅", role = "dps", tier = "A", special = 10 },
+    { pattern = "尤莉亚", role = "dps", tier = "A", special = 10 },
+    { pattern = "享乐", role = "dps", tier = "A", special = 10 },
+    { pattern = "艾维", role = "dps", tier = "A", special = 10 },
+    { pattern = "埃维", role = "dps", tier = "A", special = 10 },
+    { pattern = "极简", role = "dps", tier = "A", special = 10 },
+    { pattern = "沙耶", role = "dps", tier = "A", special = 10 },
+    { pattern = "阿妮丝", role = "control", tier = "A", special = 5 },
+    { pattern = "渴求爱", role = "control", tier = "A", special = 5 },
+    { pattern = "寻求爱", role = "control", tier = "A", special = 5 },
+    { pattern = "生驹葵", role = "tank", tier = "B", special = 10 },
+    { pattern = "生駒", role = "tank", tier = "B", special = 10 },
+    { pattern = "纪律", role = "tank", tier = "B", special = 10 },
+    { pattern = "姜小花", role = "tank", tier = "C", special = 5 },
+    { pattern = "沙滩", role = "tank", tier = "C", special = 5 },
+    { pattern = "希罗", role = "dps", tier = "B", special = 0 },
+    { pattern = "疾驰", role = "dps", tier = "B", special = 0 },
+    { pattern = "绯色", role = "dps", tier = "B", special = 0 },
+    { pattern = "多萝西娅", role = "dps", tier = "S", special = 10 },
+    { pattern = "高贵优雅", role = "dps", tier = "S", special = 10 },
+    { pattern = "艾莲娜", role = "tank", tier = "S", special = 10 },
+    { pattern = "氛围担当", role = "tank", tier = "S", special = 10 },
+    { pattern = "莉莉娅", role = "support", tier = "B", special = 10 },
+    { pattern = "圣女", role = "support", tier = "B", special = 10 },
+    { pattern = "蕾拉", role = "control", tier = "A", special = 0 },
+    { pattern = "创业者", role = "control", tier = "A", special = 0 },
+    { pattern = "天使护士", role = "control", tier = "A", special = 0 },
+}
+
+local function helper_meta(name)
+    local nm = tostring(name or "")
+    for _, m in ipairs(HELPER_META) do
+        if nm:find(m.pattern, 1, true) then return m end
+    end
+    return { role = "unknown", tier = "—", special = 0 }
+end
+
+local function helper_score(info)
+    local meta = helper_meta(info.name)
+    local rar_raw = tostring(info.rarity or "")
+    -- dump 里是枚举名（Ssr / SsrPlus），文本卡里是 "SSR+2"；先归一成大写再取档
+    local rar_up = rar_raw:upper():gsub("[^A-Z+]", "")
+    if rar_up:find("PLUS", 1, true) then rar_up = rar_up:gsub("PLUS", "+") end
+    local rar_base = rar_up:match("^(%u+)") or "unknown"
+    -- LR+1~5 与 LR 同档；其余保留 + 档
+    local rar_key = rar_base
+    if rar_base ~= "LR" and rar_up:find("+", 1, true) then rar_key = rar_base .. "+" end
+    if not RARITY_SCORE[rar_key] and RARITY_SCORE[rar_base] then rar_key = rar_base end
+    local rating = meta.rating or TIER_SCORE[meta.tier] or TIER_SCORE["—"]
+    local s = (ROLE_SCORE[meta.role] or ROLE_SCORE.unknown)
+        + (RARITY_SCORE[rar_key] or RARITY_SCORE.unknown)
+        + rating
+        + (tonumber(info.power) or 0) / 1000
+        + (meta.special or 0)
+
+    -- 队伍状态：减员/有人 <20% -> 生存优先；健康 -> 输出优先
+    local members = #S.hp
+    local mhp = min_hp()
+    local urgent = members < 5 or (mhp and mhp < 20)
+    if urgent then
+        if meta.role == "tank" or meta.role == "support" then s = s + 15 end
+        if meta.role == "dps" then s = s + 5 end
+    else
+        if meta.role == "dps" then s = s + 15 end
+        if meta.role == "tank" then s = s - 10 end
+    end
+    -- 中期（第一场 Boss 后）最多一个坦克：候选坦克再扣
+    if meta.role == "tank" and S.depth >= MAZE.boss_progress_mod then s = s - 15 end
+    return s
+end
+
+local function helper_dump_score(c)
+    local role = "unknown"
+    local r = tostring(c.role or ""):lower()
+    if r:find("tank", 1, true) then role = "tank"
+    elseif r:find("support", 1, true) then role = "support"
+    elseif r:find("control", 1, true) then role = "control"
+    elseif r:find("attacker", 1, true) then role = "dps" end
+    local meta = helper_meta(c.name)
+    if meta.role ~= "unknown" then role = meta.role end
+    local rar_raw = tostring(c.rarity or "")
+    local rar_up = rar_raw:upper():gsub("[^A-Z+]", "")
+    if rar_up:find("PLUS", 1, true) then rar_up = rar_up:gsub("PLUS", "+") end
+    local rar_base = rar_up:match("^(%u+)") or "unknown"
+    local rar_key = rar_base
+    if rar_base ~= "LR" and rar_up:find("+", 1, true) then rar_key = rar_base .. "+" end
+    if not RARITY_SCORE[rar_key] and RARITY_SCORE[rar_base] then rar_key = rar_base end
+    local rating = meta.rating or TIER_SCORE[meta.tier] or TIER_SCORE["—"]
+    return (ROLE_SCORE[role] or ROLE_SCORE.unknown)
+        + (RARITY_SCORE[rar_key] or RARITY_SCORE.unknown)
+        + rating
+        + (tonumber(c.power) or 0) / 1000
+        + (meta.special or 0)
+end
+
+-- ---------- 支援预评分（自己的角色 + 社团可借角色） ----------
+-- 数据源：
+--   own_dump()      自己全部角色（关卡准备/主界面即可，无需点编队）
+--   club_all_dump() 社团成员列表 Controller.ArgsList 全量（21 人 × 3 位）
+-- 目的：选类型/属性池时，选“想要的角色质量最高”的池子；支援选择时按 MasterId 评分。
+local POOL_TYPE_ORDER = { "Physical", "EN", "Agility" }
+local POOL_ATTR_ORDER = { "Cute", "Smart", "Shy", "Aggressive", "Comical", "Clever" }
+local ATTR_BONUS = { Cute = 20, Smart = 10, Shy = -10, Aggressive = 0, Comical = 5, Clever = 0 }
+
+local function char_dump_score(c)
+    local meta = helper_meta(c.name)
+    local rar_raw = tostring(c.rarity or "")
+    local rar_up = rar_raw:upper():gsub("[^A-Z+]", "")
+    if rar_up:find("PLUS", 1, true) then rar_up = rar_up:gsub("PLUS", "+") end
+    local rar_base = rar_up:match("^(%u+)") or "unknown"
+    local rar_key = rar_base
+    if rar_base ~= "LR" and rar_up:find("+", 1, true) then rar_key = rar_base .. "+" end
+    if not RARITY_SCORE[rar_key] and RARITY_SCORE[rar_base] then rar_key = rar_base end
+    local rating = meta.rating or TIER_SCORE[meta.tier] or TIER_SCORE["—"]
+    return (ROLE_SCORE[meta.role] or ROLE_SCORE.unknown)
+        + (RARITY_SCORE[rar_key] or RARITY_SCORE.unknown)
+        + rating
+        + (tonumber(c.power) or 0) / 1000
+        + (meta.special or 0)
+end
+
+local function parse_own_dump(txt)
+    local out = {}
+    for line in tostring(txt or ""):gmatch("[^\r\n]+") do
+        local f = {}
+        for seg in (line .. "\t"):gmatch("(.-)\t") do f[#f + 1] = seg end
+        local mid = tonumber(f[1])
+        if mid and mid > 0 and #f >= 9 then
+            out[mid] = {
+                mid = mid, name = f[2] or "", ctype = f[3] or "", attr = f[4] or "",
+                pos = f[5] or "", role = f[6] or "", rarity = f[7] or "",
+                level = tonumber(f[8]) or 0, power = tonumber(f[9]) or 0,
+            }
+        end
+    end
+    return out
+end
+
+local function parse_club_all_dump(txt)
+    local out = {}
+    for line in tostring(txt or ""):gmatch("[^\r\n]+") do
+        local f = {}
+        for seg in (line .. "\t"):gmatch("(.-)\t") do f[#f + 1] = seg end
+        local mid = tonumber(f[3])
+        if mid and mid > 0 and #f >= 11 then
+            local c = {
+                mid = mid, name = f[4] or "", ctype = f[5] or "", attr = f[6] or "",
+                pos = f[7] or "", role = f[8] or "", rarity = f[9] or "",
+                level = tonumber(f[10]) or 0, power = tonumber(f[11]) or 0,
+            }
+            local old = out[mid]
+            if not old or char_dump_score(c) > char_dump_score(old) then out[mid] = c end
+        end
+    end
+    return out
+end
+
+local function ensure_own_chars()
+    if S.own_chars then return end
+    if not own_dump then return end
+    local ok, txt = pcall(own_dump)
+    if not ok or type(txt) ~= "string" then return end
+    local tbl = parse_own_dump(txt)
+    local n = 0
+    for _ in pairs(tbl) do n = n + 1 end
+    if n > 0 then
+        S.own_chars = tbl
+        S.own_ts = clock and clock() or 0
+        tr("预评分：自己角色快照 %d 个", n)
+    end
+end
+
+local function ensure_club_chars()
+    if not ui_has_path("CircleMemberList") then return end
+    local now = clock and clock() or 0
+    if S.club_chars and now - (S.club_ts or 0) < 3600 then return end
+    if not club_all_dump then return end
+    local ok, txt = pcall(club_all_dump)
+    if not ok or type(txt) ~= "string" then return end
+    local tbl = parse_club_all_dump(txt)
+    local n = 0
+    for _ in pairs(tbl) do n = n + 1 end
+    if n > 0 then
+        S.club_chars = tbl
+        S.club_ts = now
+        tr("预评分：社团支援快照 %d 个（21 人×3 位去重）", n)
+    end
+end
+
+local function all_snapshot_chars()
+    local out = {}
+    for _, c in pairs(S.own_chars or {}) do out[#out + 1] = c end
+    for _, c in pairs(S.club_chars or {}) do out[#out + 1] = c end
+    return out
+end
+
+local function pool_score(kind, value)
+    local vals = {}
+    for _, c in ipairs(all_snapshot_chars()) do
+        local v = kind == "attr" and c.attr or c.ctype
+        if v == value then vals[#vals + 1] = char_dump_score(c) end
+    end
+    table.sort(vals, function(a, b) return a > b end)
+    local top = tonumber(MAZE.helper_pool_top_n) or 4
+    local sum = 0
+    for i = 1, math.min(top, #vals) do sum = sum + vals[i] end
+    return sum, #vals
+end
+
+local function slot_text(b)
+    local parts = {}
+    for _, t in ipairs(text_items and text_items() or {}) do
+        local p = t.path or ""
+        if p:find(b.path or "", 1, true) then
+            local s = strip_tags(t.text or "")
+            if s ~= "" and not helper_is_empty_label(s) then parts[#parts + 1] = s end
+        end
+    end
+    return table.concat(parts, " ")
+end
+
+local function choose_pool(slots)
+    if #slots == 0 then return nil end
+    local is_attr = (slots[1].path or ""):find("AttributeContainer", 1, true) ~= nil
+    local order = is_attr and POOL_ATTR_ORDER or POOL_TYPE_ORDER
+    local best, best_sc, best_label
+    for i, b in ipairs(slots) do
+        local label = slot_text(b)
+        local val = nil
+        if is_attr then
+            for _, a in ipairs(order) do
+                if label:lower():find(a:lower(), 1, true) then val = a; break end
+            end
+            if not val then val = order[i] end
+        else
+            for _, t in ipairs(order) do
+                local k = t == "Physical" and "物理" or (t == "EN" and "EN" or "敏捷")
+                if label:lower():find(t:lower(), 1, true) or label:find(k, 1, true) then val = t; break end
+            end
+            if not val then val = order[i] end
+        end
+        local sc, cnt = pool_score(is_attr and "attr" or "type", val)
+        if is_attr then sc = sc + (ATTR_BONUS[val] or 0) end
+        tr("外援：池候选 %s %s 分=%.1f 数量=%d", is_attr and "属性" or "类型", tostring(val), sc, cnt)
+        if not best_sc or sc > best_sc then best, best_sc, best_label = b, sc, val end
+    end
+    return best, best_label, best_sc
+end
+
+-- ---------- 外援判据（最小版，2026-12-06） ----------
+-- 输入：helper_dump()（候选）+ formation_dump()（队伍槽位）
+-- 规则：有空位必补；满员 + 近满血 + 候选明显弱 -> 跳过；否则换血最少的成员
+-- 当前只算/只记日志，不点卡（HELPER_DRY_RUN）
+local HELPER_DRY_RUN = false
+
+local function helper_healthy()
+    local members = #S.hp
+    local mhp = min_hp()
+    return members >= 5 and mhp >= 0 and mhp >= (MAZE.helper_healthy_hp or 80)
+end
+
+-- helper_dump 行格式：card \t masterId \t name \t type \t attr \t pos \t role \t rarity \t level \t power \t ...
+local function helper_dump_cands()
+    if not helper_dump then return {} end
+    local ok, txt = pcall(helper_dump)
+    if not ok or type(txt) ~= "string" then return {} end
+    local out = {}
+    for line in txt:gmatch("[^\r\n]+") do
+        local f = {}
+        for seg in (line .. "\t"):gmatch("(.-)\t") do f[#f + 1] = seg end
+        if #f >= 10 and tonumber(f[1]) and tonumber(f[2]) then
+            out[#out + 1] = {
+                card   = tonumber(f[1]),
+                mid    = tonumber(f[2]),
+                name   = f[3] or "",
+                ctype  = f[4] or "",
+                attr   = f[5] or "",
+                pos    = f[6] or "",
+                role   = f[7] or "",
+                rarity = f[8] or "",
+                level  = tonumber(f[9]) or 0,
+                power  = tonumber(f[10]) or 0,
+            }
+        end
+    end
+    return out
+end
+
+-- formation_dump 行格式：slot[0] pos=1 master=123 exists=true opt=- 名前 type=Physical attr=Cute pos=Front
+local function helper_party_slots()
+    if not formation_dump then return {} end
+    local ok, txt = pcall(formation_dump)
+    if not ok or type(txt) ~= "string" then return {} end
+    local out = {}
+    for line in txt:gmatch("[^\r\n]+") do
+        local i, pos, mid, exists, name, ctype, attr, cpos =
+            line:match("^slot%[(%d+)%] pos=(%d+) master=(%d+) exists=(%a+) opt=%S+ (.-) type=(%S+) attr=(%S+) pos=(%S+)")
+        if i then
+            out[#out + 1] = {
+                index  = tonumber(i),
+                pos    = tonumber(pos),
+                mid    = tonumber(mid),
+                exists = (exists == "true"),
+                name   = name or "",
+                ctype  = ctype or "",
+                attr   = attr or "",
+                cpos   = cpos or "",
+            }
+        end
+    end
+    return out
+end
+
+-- party_dump 行：index pos master exists supporter power level rarity hp
+local function party_dump_slots()
+    if not party_dump then return {} end
+    local ok, txt = pcall(party_dump)
+    if not ok or type(txt) ~= "string" then return {} end
+    local out = {}
+    for line in txt:gmatch("[^\r\n]+") do
+        local f = {}
+        for seg in (line .. "\t"):gmatch("(.-)\t") do f[#f + 1] = seg end
+        if tonumber(f[1]) and #f >= 9 then
+            out[#out + 1] = {
+                index = tonumber(f[1]), pos = tonumber(f[2]) or 0, mid = tonumber(f[3]) or 0,
+                exists = (f[4] == "true"), supporter = (f[5] == "true"),
+                power = tonumber(f[6]) or 0, level = tonumber(f[7]) or 0,
+                rarity = f[8] or "", hp = tonumber(f[9]),
+            }
+        end
+    end
+    return out
+end
+
+local function helper_decide(cands, slots)
+    if #cands == 0 then return { action = "skip", reason = "no_candidates" } end
+
+    local best, best_sc
+    for _, c in ipairs(cands) do
+        local sc = helper_dump_score(c)
+        if not best_sc or sc > best_sc then best, best_sc = c, sc end
+    end
+
+    -- ① 有空位：必补，不看净收益
+    for _, s in ipairs(slots) do
+        if not s.exists then
+            return { action = "fill", slot = s, cand = best, score = best_sc, reason = "empty_slot" }
+        end
+    end
+
+    -- ② 满员：找血最少的成员
+    local weakest, worst_hp
+    for i, s in ipairs(slots) do
+        if s.exists then
+            local hp = S.hp[i] or 100
+            if not worst_hp or hp < worst_hp then weakest, worst_hp = s, hp end
+        end
+    end
+
+    -- ③ 满员 + 近满血 + 候选明显弱 -> 不换
+    local healthy = helper_healthy()
+    local skip_score = MAZE.helper_skip_score or 150
+    if healthy and best_sc < skip_score then
+        return {
+            action = "skip", cand = best, score = best_sc,
+            weakest = weakest, weakest_hp = worst_hp, healthy = true,
+            reason = "full_healthy_weak",
+        }
+    end
+
+    -- ④ 否则换血最少的成员（满血外援 = 白赚治疗）
+    return {
+        action = "swap", slot = weakest, cand = best, score = best_sc,
+        weakest_hp = worst_hp, healthy = healthy, reason = "replace_weakest",
+    }
+end
+
+local function pick_support_card_index(mid)
+    if not card_dump then return nil end
+    local ok, txt = pcall(card_dump)
+    if not ok or type(txt) ~= "string" then return nil end
+    local best_idx, best_rar, best_lv = nil, "", -1
+    for line in txt:gmatch("[^\r\n]+") do
+        local idx, m, lv, rar = line:match("^%[(%d+)%] master=(%d+) lv=(%d+) rarity=(%S+)")
+        if idx and tonumber(m) == mid then
+            if best_idx == nil or #rar > #best_rar or (rar == best_rar and tonumber(lv) > best_lv) then
+                best_idx, best_rar, best_lv = tonumber(idx), rar, tonumber(lv)
+            end
+        end
+    end
+    return best_idx
+end
+
+local function place_support(mid, target_pos)
+    if not formation_click then return false, "no formation_click" end
+    wait(1.5)
+    local idx = pick_support_card_index(mid)
+    if not idx then return false, "support card not found mid=" .. tostring(mid) end
+    for _ = 1, 10 do
+        if #party_dump_slots() > 0 then break end
+        wait(0.5)
+    end
+    local pd = party_dump_slots()
+    if party_dump then
+        local okp, ptxt = pcall(party_dump)
+        if okp then tr("外援：party_dump\n%s", tostring(ptxt)) end
+    end
+    local slots = #pd > 0 and pd or helper_party_slots()
+    if not target_pos then
+        for _, s in ipairs(slots) do if not s.exists then target_pos = s.pos; break end end
+    end
+    if not target_pos then
+        local weak, weak_hp, weak_power = nil, nil, nil
+        for _, s in ipairs(slots) do
+            if s.exists then
+                local hp = s.hp
+                if hp == nil then hp = 100 end
+                local power = s.power or 0
+                if not weak_hp or hp < weak_hp or (hp == weak_hp and power < weak_power) then
+                    weak, weak_hp, weak_power = s, hp, power
+                end
+            end
+        end
+        target_pos = weak and weak.pos or 1
+    end
+    local r = formation_click(target_pos, idx)
+    wait(1.2)
+    local after = helper_party_slots()
+    for _, s in ipairs(after) do
+        if s.pos == target_pos and s.mid == mid then
+            if formation_dump then
+                local okd, dtxt = pcall(formation_dump)
+                if okd then tr("外援：编队后\n%s", tostring(dtxt)) end
+            end
+            -- 编队完成必须点「确定」，否则会停在 Organization 界面
+            click("Root Lifetime Scope/Layout Manager/Foreground Canvas/SafeArea/GameUi/Organization/RightDown/OKButton")
+            wait(1.5)
+            return true, string.format("slot=%s card=%s %s", tostring(target_pos), tostring(idx), tostring(r))
+        end
+    end
+    return false, string.format("verify failed slot=%s card=%s %s", tostring(target_pos), tostring(idx), tostring(r))
+end
+
+local function handle_helper_decision()
+    if helper_stage == "hold" then return end
+    block_rules(true)
+    handling = "外援选择"
+    wait(1.5)
+    if capture then pcall(capture, "外援_决定") end
+
+    local cards = helper_cards()
+    trv("外援：决策界面候选卡 %d 张", #cards)
+    local best, best_score = nil, -1
+    for i, b in ipairs(cards) do
+        local info = helper_card_info(b)
+        local sc = helper_score(info)
+        trv("外援：候选%d 名=%s 稀有度=%s 战力=%d 借出者=%s 按钮=%s 分数=%.1f 路径=%s",
+            i, info.name, info.rarity, info.power, info.user, info.buttonText, sc, tostring(b.path))
+        if sc > best_score then best, best_score = b, sc; helper_pick_name = info.name end
+    end
+    if capture then pcall(capture, "外援_决定_停留") end
+
+    -- 外援判据：按 helper_dump 的 MasterId/分数决策，再真实点卡/编入
+    local dump_cands = helper_dump_cands()
+    local party_slots = helper_party_slots()
+    local dec = nil
+    if #dump_cands > 0 then
+        dec = helper_decide(dump_cands, party_slots)
+        tr("外援决策：action=%s reason=%s slot=%s cand=%s(mid=%s) score=%.1f weakest_hp=%s healthy=%s",
+            dec.action, dec.reason,
+            tostring(dec.slot and dec.slot.pos or "-"),
+            tostring(dec.cand and dec.cand.name or "-"),
+            tostring(dec.cand and dec.cand.mid or "-"),
+            dec.score or -1,
+            tostring(dec.weakest_hp or "-"),
+            tostring(dec.healthy or false))
+    else
+        tr("外援决策：helper_dump 无候选（界面未就绪/旧 DLL）")
+    end
+
+    if not dec or not dec.cand or dec.action == "skip" then
+        tr("外援：不选（%s），离开", dec and dec.reason or "no_candidates")
+        wait(1.0)
+        helper_leave_any()
+        wait(1.0)
+        helper_stage = nil
+        release("外援")
+        return
+    end
+
+    tr("外援：选「%s」mid=%s 分数=%.1f 目标槽=%s", tostring(dec.cand.name),
+        tostring(dec.cand.mid), dec.score or -1, tostring(dec.slot and dec.slot.pos or "-"))
+    local cr = "no helper_click"
+    if helper_click then cr = tostring(helper_click(dec.cand.card)) end
+    tr("外援：点卡 -> %s", cr)
+    wait(2.0)
+    if capture then pcall(capture, "外援_已选") end
+    helper_stage = "formation"
+    local ok, msg = place_support(dec.cand.mid, dec.slot and dec.slot.pos or nil)
+    tr("外援：编入 %s -> %s", tostring(ok), tostring(msg))
+    if not ok then
+        helper_stage = "hold"
+    end
+    wait(1.0)
+    release("外援")
+end
+
+local function handle_helper()
+    if helper_stage == "hold" then return end
+    block_rules(true)
+    handling = "外援"
+    helper_stage = "option"
+
+    -- 上次误开的「探索状况」浮窗会挡住按钮：先关掉
+    for _, b in ipairs(buttons and buttons() or {}) do
+        local p = b.path or ""
+        if p:find("MazeSearchStatusWindow", 1, true)
+            and (p:find("Close", 1, true) or p:find("Scale Button", 1, true)) then
+            click(p)
+            wait(0.8)
+            break
+        end
+    end
+
+    -- 候选是异步加载的：先停 3 秒，别像旧版一样立刻读
+    for i = 1, 6 do wait(0.5) end
+    if capture then pcall(capture, "外援_进入") end
+
+    if helper_decision_present() then
+        tr("外援：进入时已经是角色选择界面")
+        handle_helper_decision()
+        return
+    end
+
+    local slots = helper_type_slots()
+    table.sort(slots, function(a, b) return (a.x or 0) < (b.x or 0) end)
+    local labels = {}
+    for _, b in ipairs(slots) do labels[#labels + 1] = tostring(b.label) end
+    trv("外援：属性/类型槽 %d 个（%s）", #slots, table.concat(labels, "/"))
+
+    -- 池决策：先用 own/club 预评分选“想要的角色质量最高”的类型/属性池；
+    -- 没有快照时退回原来的优先级。
+    ensure_own_chars()
+    ensure_club_chars()
+    local TYPE_ORDER = { "Physical", "EN", "Agility" }
+    local by_type = {}
+    for i, b in ipairs(slots) do
+        local t = TYPE_ORDER[i]
+        if t then by_type[t] = { b = b, i = i } end
+    end
+    local priority = MAZE.helper_type_priority or TYPE_ORDER
+    local order, seen = {}, {}
+    local chosen, chosen_val, chosen_sc = choose_pool(slots)
+    if chosen then
+        order[#order + 1] = { b = chosen, label = tostring(chosen_val), score = chosen_sc }
+        seen[chosen.path] = true
+        tr("外援：预评分池首选 %s（分=%.1f）", tostring(chosen_val), chosen_sc or -1)
+    end
+    for _, t in ipairs(priority) do
+        local ent = by_type[t]
+        if ent and not seen[ent.b.path] then
+            order[#order + 1] = { b = ent.b, label = t }
+            seen[ent.b.path] = true
+        end
+    end
+    for _, b in ipairs(slots) do
+        if not seen[b.path] then
+            order[#order + 1] = { b = b, label = "?" }
+            seen[b.path] = true
+        end
+    end
+    for _, ent in ipairs(order) do
+        tr("外援：池决策 -> %s（%s）", tostring(ent.label), tostring(ent.b.label))
+        click(ent.b.path)
+        local hit = false
+        for k = 1, 20 do
+            wait(0.5)
+            if helper_decision_present() then hit = true; break end
+        end
+        if hit then
+            tr("外援：进入角色选择")
+            if capture then pcall(capture, "外援_角色选择_进入") end
+            handle_helper_decision()
+            return
+        end
+        tr("外援：%s 槽没有进入角色选择", tostring(ent.label))
+        if not MAZE.helper_try_all_types then break end
+    end
+
+    -- boss 支援的列表可能更慢：再等 3 秒抓一次
+    wait(3.0)
+    if capture then pcall(capture, "外援_空_等待后") end
+    if helper_decision_present() then
+        handle_helper_decision()
+        return
+    end
+
+    tr("外援：没有可借角色，停留（helper_auto_leave=%s）", tostring(MAZE.helper_auto_leave))
+    if MAZE.helper_auto_leave then
+        helper_leave_any()
+        wait(1.0)
+    else
+        helper_stage = "hold"
+    end
+    release("外援")
+end
+
+-- ---------- 战斗诊断：回合数 + 我方血条 ------------ ---------- 战斗诊断：回合数 + 我方血条 ----------
+-- 用来区分「被磨死」和「回合上限打不完」：失败局若是 turn=10 且血条还有，就是 DPS 不足。
+local skip_at = 0
+local battle_skip_done = false
+local battle_screen_since = nil
+local function maybe_skip_battle()
+    if not MAZE.skip_on then return end
+    local now = clock and clock() or 0
+    if battle_screen_since and now - battle_screen_since < 4.0 then return end
+    if now - skip_at < 2.5 then return end
+    if battle_skip_done then return end
+
+    -- ProgressText 的 3/8/13 = 地图层 5/10/15（少 2）；只在这三层不跳。
+    -- 2/4、7/9、12/14 的普通战斗照常跳过，避免无谓掉血。
+    if not MAZE.skip_boss then
+        local d = tonumber(S.depth) or 0
+        if d % MAZE.boss_interval == MAZE.boss_progress_mod then
+            skip_at = now
+            battle_skip_done = true
+            tr("BOSS层：不跳过（进度 %d，地图层 %d）", d, d + MAZE.boss_map_offset)
+            return
+        end
+    end
+
+    -- BOSS 战不要跳过：中途 BOSS 战是「支援」的触发点，跳过会连支援一起跳过
+    if not MAZE.skip_boss then
+        for _, b in ipairs(buttons and buttons() or {}) do
+            if (b.path or ""):find("Boss Health Gauge", 1, true) then
+                skip_at = now
+                battle_skip_done = true
+                tr("BOSS战：不跳过（等支援）")
+                return
+            end
+        end
+    end
+    for _, b in ipairs(buttons and buttons() or {}) do
+        local p = b.path or ""
+        if p:find("Navigation Hud/Skip Button", 1, true) and b.enabled
+            and not p:find("Lock", 1, true) then
+            skip_at = now
+            battle_skip_done = true
+            tr("跳过战斗（已通关关卡）")
+            click(p)
+            return
+        end
+    end
+end
+
+local battle_started = false
+local battle_ended = false
+local battle_thresh = 1.0
+local battle_turn = 0
+
+local function read_battle_turn()
+    for _, it in ipairs(text_items()) do
+        local p = it.path or ""
+        if p:find("/Turn Data/Value", 1, true) then
+            local a, b = strip_tags(it.text):match("(%d+)%s*/%s*(%d+)")
+            if a then return tonumber(a), tonumber(b) end
+        end
+    end
+    return nil, nil
+end
+
+local function battle_is_boss()
+    for _, b in ipairs(buttons and buttons() or {}) do
+        local p = b.path or ""
+        if p:find("Boss Health Gauge", 1, true) then return true end
+    end
+    return false
+end
+
+local function read_battle_hp()
+    local sums, minv, n = 0, 9, 0
+    for _, idx in ipairs({ 6, 7, 8, 9, 10, 11, 12, 13, 14, 15 }) do
+        local v = fill("World Canvas/" .. idx .. "/Gauges/HP Gauge/Background")
+        if v and v >= 0 then
+            sums = sums + v
+            n = n + 1
+            if v < minv then minv = v end
+        end
+    end
+    if n == 0 then return nil, nil end
+    return sums / n, minv
+end
+
+-- 只记录「关键节点」：战斗开始、回合进入后段、血量跌破 50/25/10%
+-- 目的：区分「回合上限打不完（血还很多）」和「被打死（血见底）」
+local function scout_battle_live()
+    -- 详细战斗日志（回合/血量）默认关闭：每次要读 10 条 HP fill，战斗里很费
+    if not VERBOSE then return end
+    local turn, turnMax = read_battle_turn()
+    local avg, minv = read_battle_hp()
+    if not battle_started then
+        battle_started = true
+        battle_thresh = 1.0
+        battle_turn = 0
+        tr("战斗开始：回合=%s 均血=%s%s", turn and string.format("%d/%d", turn, turnMax) or "?",
+            avg and string.format("%.2f", avg) or "?",
+            battle_is_boss() and " BOSS战" or "")
+    end
+    if turn and turn > battle_turn then
+        battle_turn = turn
+        if turn >= 9 then
+            tr("战斗后段：回合=%d/%d 均血=%s", turn, turnMax or 0, avg and string.format("%.2f", avg) or "?")
+        end
+    end
+    -- 结算覆盖层出现 = 这场打完了，记一次最终血量（判断输赢时的血线）
+    local ended = false
+    for _, b in ipairs(buttons and buttons() or {}) do
+        local bp = b.path or ""
+        if bp:find("Result Navigation/Next Button", 1, true) then ended = true break end
+    end
+    if ended and not battle_ended then
+        battle_ended = true
+        tr("战斗结束：均血=%s 最低=%s 回合=%s",
+            avg and string.format("%.2f", avg) or "?",
+            minv and string.format("%.2f", minv) or "?",
+            turn and tostring(turn) or "?")
+        if capture then
+            pcall(capture, "战斗结果_" .. tostring(S.depth) .. "_" .. tostring(S.relics and #S.relics or 0))
+        end
+    end
+
+    if minv then
+        for _, th in ipairs({ 0.5, 0.25, 0.1 }) do
+            if minv < th and battle_thresh > th then
+                battle_thresh = th
+                tr("战斗中掉血：最低=%.2f 均血=%s 回合=%s",
+                    minv, avg and string.format("%.2f", avg) or "?",
+                    turn and tostring(turn) or "?")
+                break
+            end
+        end
+    end
+end
+
+-- ---------- 掉线/回标题恢复 ----------
+-- 网络波动可能把游戏送回标题或首页。标题由 rules.txt 的 title_start 处理，
+-- 但首页→迷宫没有规则能走，需要脚本自己点进去（关卡 → 迷宫 → 探索准备）。
+local function is_home_screen()
+    -- 注意：迷宫主界面（MazeTop）也有底部导航栏，不能当成首页，否则会打断区域校验
+    local has_footer = false
+    for _, it in ipairs(text_items()) do
+        local p = it.path or ""
+        if p:find("GameUi/Maze/", 1, true) then return false end
+        if p:find("FooterUi/FooterFrame/QuestButtonContainer/QuestButton", 1, true) then
+            has_footer = true
+        end
+    end
+    return has_footer
+end
+
+-- 网络错误弹窗（EmergencyModal：网络连接错误 / 返回标题界面）
+local function is_network_error()
+    for _, it in ipairs(text_items()) do
+        local p = it.path or ""
+        if p:find("EmergencyModal", 1, true) then return true end
+    end
+    return false
+end
+
+local net_at = 0
+local function recover_network_error()
+    local now = clock and clock() or 0
+    if now - net_at < 15 then return end
+    net_at = now
+    tr("检测到网络错误弹窗，点确定回标题")
+    click("EmergencyModal/TextModalFrame Variant/Frame/UnderCenter/Buttons/Ok")
+    wait(2.0)
+end
+
+-- 标题界面：StartButton 没有文字，TOUCH TO START 是图片；
+-- 必须按 buttons() 的路径判断，且兼容冷启动 Start/Title 与游戏内 GameUi/Title 两套路径。
+local function title_path()
+    for _, b in ipairs(buttons and buttons() or {}) do
+        local p = b.path or ""
+        if p:find("StartButton", 1, true) and p:find("Title", 1, true) then return p end
+    end
+    return nil
+end
+
+local function title_seq_over()
+    for _, b in ipairs(buttons and buttons() or {}) do
+        local p = b.path or ""
+        if p:find("FooterFrame", 1, true) then return true end
+        if p:find("GameUi/", 1, true) and not p:find("Title", 1, true) then return true end
+    end
+    return false
+end
+
+local function is_title_screen()
+    if title_path() then return true end
+    for _, it in ipairs(text_items and text_items() or {}) do
+        local s = strip_tags(it.text or ""):upper()
+        if s:find("TOUCH TO START", 1, true) or s:find("TOUCH", 1, true) then return true end
+    end
+    return false
+end
+
+local title_until, title_last, title_clicks = 0, 0, 0
+local function recover_title()
+    local now = clock and clock() or 0
+
+    -- 点完标题后可能进入 0 按钮/0 文本的过渡屏，规则无法命中，只能继续点屏幕
+    if now < title_until then
+        if title_seq_over() then
+            title_until = 0
+            if block_rules then block_rules(false) end
+            tr("标题界面已进入正式界面")
+            return
+        end
+        if now - title_last < 1.5 then return end
+        title_last = now
+        title_clicks = title_clicks + 1
+        click_at(0.5, 0.55)
+        if title_clicks >= 8 then
+            title_until = 0
+            if block_rules then block_rules(false) end
+            tr("标题连点 8 次仍未进入正式界面，交回 rules")
+        end
+        wait(1.2)
+        return
+    end
+
+    if not is_title_screen() then
+        if title_until > 0 then
+            title_until = 0
+            if block_rules then block_rules(false) end
+        end
+        return
+    end
+
+    if now - title_last < 3.0 then return end
+    title_last = now
+    title_clicks = 1
+    title_until = now + 12.0
+    if block_rules then block_rules(true) end
+    tr("检测到标题界面，开始连点")
+    local p = title_path()
+    if p then click(p) else click_at(0.5, 0.55) end
+    wait(1.2)
+end
+
+local recover_at = 0
+local function recover_maze_entry()
+    local now = clock and clock() or 0
+    if now - recover_at < 45 then return end
+    recover_at = now
+    tr("疑似掉线回到首页，自动进入迷宫")
+    click("FooterUi/FooterFrame/QuestButtonContainer/QuestButton")
+    wait(1.5)
+    click("QuestTop/Container/Maze/Maze")
+    wait(1.5)
+    -- 停在 MazeTop，让 area()/area_step 先校验区域；rules 的 open_prep 再点准备
+end
+
+-- ---------- 主循环 ----------
+local cap_last = ""
+local cap_count = 0
+
+local function capture_screen(name)
+    if not MAZE.capture then return end
+    if MAZE.capture_skip[name] then return end
+    if cap_count >= MAZE.capture_max then return end
+    if not capture then return end
+    cap_count = cap_count + 1
+    local tag = tostring(name) .. "_" .. cap_count
+    local ok, res = pcall(capture, tag)
+    if ok then
+        log("[maze] capture " .. tostring(res))
+    else
+        log("[maze] capture 失败: " .. tostring(res))
+    end
+end
+
+-- 一次性编队脚本：formation_dump() 只读，输出名字/类型/属性/前後适正
+local FORMATION_ONESHOT = false
+local formation_once_done = false
+local function ui_has_text_exact(s)
+    for _, t in ipairs(text_items and text_items() or {}) do
+        if strip_tags(t.text) == s then return true end
+    end
+    return false
+end
+local function formation_swap_once()
+    if not FORMATION_ONESHOT or formation_once_done then return end
+    formation_once_done = true
+    tr("测试：点确认 OK")
+    click_label("OK")
+    wait(1.5)
+end
+
+function run()
+    log("[maze] run() 启动（迷宫决策循环）")
+    if block_rules then block_rules(false) end
+    if not text_items or not buttons or not capture then
+        log("[maze] 引擎缺少 text_items/buttons/capture（插件 DLL 太旧），决策层停用；更新 DLL 并重启游戏后生效")
+        return
+    end
+    local errs = 0
+    while true do
+        local ok, err = pcall(function()
+            local s = screen()
+            formation_swap_once()
+
+            if s ~= cap_last then
+                cap_last = s
+                log("[maze] 界面 -> " .. tostring(s))
+                capture_screen(tostring(s))
+                if handling and s ~= handling then release(s) end
+                if helper_stage == "hold" and not helper_decision_present() and s ~= "外援" then helper_stage = nil end
+                if s == "选遗物" then relic_used = {} end
+            if s ~= scout_last_screen then
+                scout_last_screen = s
+                scout_logged = false
+                settle_logged = false
+                battle_started = false
+                battle_ended = false
+                battle_skip_done = false
+                battle_screen_since = (s == "战斗中") and (clock and clock() or 0) or nil
+                battle_thresh = 1.0
+                battle_turn = 0
+            end
+                if s == "路线选择" then route_since = nil; route_try = 0; route_obs_sig = "" end
+            end
+
+            scout_battle()
+            if s == "战斗中" then
+                -- 支援界面可能盖在战斗画面上：优先处理，否则会一直当战斗跳过
+                if ui_has_path("MazeHelperSelection") then
+                    if MAZE.help_on then handle_helper() else maybe_skip_battle() end
+                elseif helper_decision_present() then
+                    if MAZE.help_on then handle_helper_decision() else maybe_skip_battle() end
+                else
+                    maybe_skip_battle()
+                    scout_battle_live()
+                end
+            end
+            if s == "迷宫结算" then scout_settle() end
+
+            if s == "选遗物" then
+                if MAZE.relic_on then handle_relic() else if handling then release(s) end end
+            elseif s == "路线选择" then
+                handle_route()
+                if not MAZE.route_on and handling then release(s) end
+            elseif s == "关卡准备" then
+                local want = area_want()
+                local every = MAZE.area_check_every or 0
+                local once = MAZE.area_check_once and not area_check_done
+                local due = (want > 0) and ((every > 0 and (S.runs or 0) > 0 and (S.runs % every) == 0
+                    and area_checked_run ~= S.runs) or once)
+                if due then
+                    area_check_done = true
+                    area_checked_run = S.runs
+                    tr("回主界面校验区域（目标 %d）", want)
+                    -- 注意：不要在这里直接调用 area()：runner 自己也会调 area()，
+                    -- 嵌套调用会让 Lua 协程卡死（实测卡在迷宫主页）。只回主页，交给 runner。
+                    click("HeaderUi/LeftTop/Title/BackButton")
+                    wait(1.8)
+                else
+                    if handling then release(s) end
+                end
+            elseif s == "外援" then
+                if MAZE.help_on then handle_helper() else if handling then release(s) end end
+            elseif helper_decision_present() then
+                -- screen() 认不出 MazeHelperDecision（路径里没有 MazeHelperSelection），
+                -- 但它是支援的第二步：从最多 6 张角色卡里选一个。
+                if MAZE.help_on then handle_helper_decision() else if handling then release(s) end end
+            elseif s == "迷宫内商店" then
+                if MAZE.shop_on then handle_maze_shop() else if handling then release(s) end end
+            elseif is_event_screen() then
+                -- 迷宫事件（休息「片刻安宁」/ 选项事件）：screen() 认不出来，按路径判
+                handle_event()
+            else
+                if handling then release(s) end
+                if is_network_error() then
+                    recover_network_error()
+                elseif is_title_screen() then
+                    recover_title()
+                elseif is_home_screen() then
+                    recover_maze_entry()
+                end
+            end
+        end)
+
+        if not ok then
+            errs = errs + 1
+            logf("决策循环出错（第 %d 次）: %s", errs, tostring(err))
+            -- 出错时务必把控制权还给 rules.txt，别把跑图卡死
+            if handling then handling = nil end
+            block_rules(false)
+            if errs >= 8 then
+                log("[maze] 出错太多次，决策循环退出（rules.txt 继续跑）")
+                return
+            end
+        end
+
+        wait(0.35)
+    end
+end
+
+
+
+
+
+
+

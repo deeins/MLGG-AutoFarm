@@ -1,0 +1,183 @@
+{
+  "archived_at": "2026-12-06T15:03:08",
+  "runs": 66,
+  "valid_duration_runs": 59,
+  "ore_per_hour": 5948.0,
+  "clear_rate": 0.3788,
+  "median_ore": 108.0,
+  "first_battle_fail": 2,
+  "by_area": {
+    "110": {
+      "runs": 35,
+      "clear": 12,
+      "ore_per_hour": 6887.5,
+      "median_ore": 68,
+      "first_battle_fail": 1
+    },
+    "111": {
+      "runs": 20,
+      "clear": 10,
+      "ore_per_hour": 7119.1,
+      "median_ore": 208.0,
+      "first_battle_fail": 1
+    },
+    "112": {
+      "runs": 1,
+      "clear": 1,
+      "ore_per_hour": 0,
+      "median_ore": 416,
+      "first_battle_fail": 0
+    },
+    "113": {
+      "runs": 4,
+      "clear": 1,
+      "ore_per_hour": 1434.9,
+      "median_ore": 92.0,
+      "first_battle_fail": 0
+    },
+    "120": {
+      "runs": 5,
+      "clear": 0,
+      "ore_per_hour": 2061.5,
+      "median_ore": 126,
+      "first_battle_fail": 0
+    },
+    "121": {
+      "runs": 1,
+      "clear": 1,
+      "ore_per_hour": 6685.7,
+      "median_ore": 832,
+      "first_battle_fail": 0
+    }
+  },
+  "last_runs": [
+    {
+      "end": "2026-12-08T03:48:40",
+      "area": 120,
+      "depth": 7,
+      "max": 15,
+      "clear": false,
+      "kills": 34,
+      "ore_end": 145,
+      "spent_maze": 0,
+      "buys": 0,
+      "failed": true,
+      "first_battle_fail": false,
+      "hp": 58,
+      "earned": 145,
+      "duration_s": 231.0
+    },
+    {
+      "end": "2026-12-08T03:53:08",
+      "area": 120,
+      "depth": 10,
+      "max": 15,
+      "clear": false,
+      "kills": 48,
+      "ore_end": 198,
+      "spent_maze": 0,
+      "buys": 0,
+      "failed": true,
+      "first_battle_fail": false,
+      "hp": -1,
+      "earned": 198,
+      "duration_s": 268.0
+    },
+    {
+      "end": "2026-12-08T03:58:28",
+      "area": 120,
+      "depth": 10,
+      "max": 15,
+      "clear": false,
+      "kills": 46,
+      "ore_end": 126,
+      "spent_maze": 0,
+      "buys": 0,
+      "failed": true,
+      "first_battle_fail": false,
+      "hp": 100,
+      "earned": 126,
+      "duration_s": 320.0
+    },
+    {
+      "end": "2026-12-08T04:05:54",
+      "area": 110,
+      "depth": 15,
+      "max": 15,
+      "clear": true,
+      "kills": 69,
+      "ore_end": 633,
+      "spent_maze": 0,
+      "buys": 0,
+      "failed": false,
+      "first_battle_fail": false,
+      "hp": -1,
+      "earned": 633,
+      "duration_s": 446.0
+    },
+    {
+      "end": "2026-12-08T04:07:40",
+      "area": 110,
+      "depth": 4,
+      "max": 15,
+      "clear": false,
+      "kills": 17,
+      "ore_end": 21,
+      "spent_maze": 0,
+      "buys": 0,
+      "failed": true,
+      "first_battle_fail": false,
+      "hp": 85,
+      "earned": 21,
+      "duration_s": 106.0
+    },
+    {
+      "end": "2026-12-08T04:17:07",
+      "area": 110,
+      "depth": 15,
+      "max": 15,
+      "clear": true,
+      "kills": 72,
+      "ore_end": 671,
+      "spent_maze": 0,
+      "buys": 0,
+      "failed": false,
+      "first_battle_fail": false,
+      "hp": 55,
+      "earned": 671,
+      "duration_s": 567.0
+    },
+    {
+      "end": "2026-12-08T13:33:52",
+      "area": 120,
+      "depth": 4,
+      "max": 15,
+      "clear": false,
+      "kills": 22,
+      "ore_end": 63,
+      "spent_maze": 0,
+      "buys": 0,
+      "failed": true,
+      "first_battle_fail": false,
+      "hp": 76,
+      "earned": 63,
+      "duration_s": null
+    },
+    {
+      "end": "2026-12-08T13:41:20",
+      "area": 121,
+      "depth": 10,
+      "max": 10,
+      "clear": true,
+      "kills": 47,
+      "ore_end": 832,
+      "spent_maze": 0,
+      "buys": 0,
+      "failed": false,
+      "first_battle_fail": false,
+      "hp": 44,
+      "earned": 832,
+      "duration_s": 448.0
+    }
+  ]
+}

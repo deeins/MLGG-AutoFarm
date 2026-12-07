@@ -1,0 +1,335 @@
+﻿# ============================================================
+# 迷宫自动化规则（热加载，改完 1 秒内生效）
+# 响应预算：组件出现（可点）后 5 秒内必须执行点击。为了达标：
+#   wait      = 点击后等界面切换的最长时间（界面一变就提前继续）
+#   cooldown  = 同一规则两次执行的最小间隔；只有“界面没变”时才会按退避放大，封顶 4 秒
+#   delay     = 条件满足后先观察 N 秒再点（战斗结算页防误点）
+# 网络错误由引擎的 EmergencyModal 处理：5s → 15s → 30s 递增重试，不抢点底层按钮。
+# dungeon = 只在该副本 id 生效（不写 = 所有副本通用）
+# ============================================================
+
+# ============================================================
+# 战斗副本（主线关卡 / 模拟战斗）
+# 入口：主线「开始关卡」或 模拟战斗「出击准备」
+# 准备页「出击」→ 战斗「Skip」→ 结算「下一步」→ 循环
+# 失败（DEFEAT）→ 直接暂停
+# ============================================================
+
+# ============================================================
+# 网络错误弹窗（EmergencyModal）：优先于其它规则，先把「确认」点掉。
+# 新 DLL 由引擎直接处理（5s→15s→30s 递增重试），这条是旧 DLL 的兜底。
+# ============================================================
+[rule]
+id=net_ok
+has=EmergencyModal
+click=EmergencyModal/TextModalFrame Variant/Frame/UnderCenter/Buttons/Ok
+wait=4.0
+cooldown=15.0
+
+# ============================================================
+# 自动过剧情（story_ 开头；只有配置器勾选「自动过剧情」才生效）
+# 选项没有固定内容，默认选扫描到的第一个；过完剧情点 OK 确认
+# ============================================================
+[rule]
+id=story_ok
+dungeon=battle
+has=RewardModalWindow
+click=OK
+wait=1.0
+cooldown=2.5
+
+[rule]
+id=story_voice_off
+dungeon=battle
+has=EpisodePlayVoiceSettingModalFrame
+click=无语音
+wait=1.0
+cooldown=5.0
+
+# 其它带 OK 的确认弹窗（排除语音弹窗和上面的奖励弹窗）
+[rule]
+id=story_confirm_ok
+dungeon=battle
+has=OK
+not=EpisodePlayVoiceSettingModalFrame
+not=RewardModalWindow
+click=OK
+wait=1.0
+cooldown=2.5
+
+# 选项出现时如果剧情菜单还开着，先关菜单再选项；否则选项会被菜单挡住
+[rule]
+id=story_close_menu_for_choice
+dungeon=battle
+has=MenuButtons/Container/SkipButton
+has=Choce/Container/ChoiceElement
+click=MenuButton
+wait=0.6
+cooldown=2.5
+
+[rule]
+id=story_choice
+dungeon=battle
+has=Choce/Container/ChoiceElement
+click=ChoiceElement
+index=0
+wait=1.0
+cooldown=2.5
+
+[rule]
+id=story_menu
+dungeon=battle
+has=Scenario/UI/RightTop/Menu/Container/MenuButton
+not=MenuButtons/Container/SkipButton
+not=Choce/Container
+click=MenuButton
+wait=0.6
+cooldown=1.5
+
+[rule]
+id=story_play
+dungeon=battle
+has=播放剧情
+not=GameUi/Scenario
+not=EpisodePlayVoiceSettingModalFrame
+click=播放剧情
+wait=1.0
+cooldown=5.0
+
+[rule]
+id=story_advance
+dungeon=battle
+has=GameUi/Scenario
+not=MenuButtons/Container/SkipButton
+not=Choce/Container
+click=GameUi/Scenario/ScreenButton
+wait=0.5
+cooldown=1.0
+
+# 主线关卡地图：右下「开始关卡」（通关后同一按钮会变成「播放剧情」，不要误点）
+[rule]
+id=battle_main_start
+dungeon=battle
+has=开始关卡
+not=GameUi/Scenario
+not=EpisodePlayVoiceSettingModalFrame
+click=开始关卡
+wait=1.5
+cooldown=2.5
+
+# 主线剧情入口：按钮文字「播放剧情」。剧情里有选项，暂不自动处理；
+# 人工点「播放剧情」/过剧情，自动化会停在剧情界面等待，过完继续。
+# （不要加 has=播放剧情 的点击规则，否则会反复进入剧情）
+
+# 模拟战斗今日次数用完：游戏只弹 toast「今日挑战次数已用尽/已用完」，按钮仍显示可点。
+# 兜底暂停，避免反复点「出击准备」；Lua 还会读「今日还剩 N 次」做持久判断。
+# 注意：必须放在 battle_sim_prep 前面，否则会先点按钮、永远轮不到暂停。
+[rule]
+id=battle_sim_no_attempts
+dungeon=battle
+hastext=今日挑战次数已用
+action=pause
+wait=1.0
+cooldown=60.0
+
+# 模拟战斗：选完属性后的关卡选择页「出击准备」
+[rule]
+id=battle_sim_prep
+dungeon=battle
+has=Preparation Scale Button
+not=GameUi/Scenario
+not=EpisodePlayVoiceSettingModalFrame
+click=Preparation Scale Button
+wait=1.5
+cooldown=2.5
+
+# 剧情：不自动点语音/不自动 Skip，留给人工处理（剧情有选项）
+
+# 编队页（部分关卡结算后会经过）：点「确定」继续
+[rule]
+id=battle_formation_ok
+dungeon=battle
+has=MemoryOrganization
+click=OKButton
+wait=1.5
+cooldown=3.0
+
+# 指挥官等级 / 采掘等级提升弹窗：点覆盖层关闭
+[rule]
+id=battle_levelup_close
+dungeon=battle
+has=LevelUpWindow/Button
+click=LevelUpWindow/Button
+wait=1.0
+cooldown=2.0
+
+[rule]
+id=title_start
+has=Start/Title/SafeArea/Ui/StartButton
+click=Start/Title/SafeArea/Ui/StartButton
+wait=1.5
+cooldown=4.0
+
+# 游戏内回标题（网络错误 → 返回标题）：比冷启动多一层 GameUi/Title/
+[rule]
+id=title_start_ingame
+has=GameUi/Title/SafeArea/Ui/StartButton
+click=GameUi/Title/SafeArea/Ui/StartButton
+wait=1.5
+cooldown=4.0
+
+# 外援界面改由 logic.lua 全程接管（旧规则会在候选加载前点「离开」，导致从没选过支援）
+# 保留注释，需要时再打开；如要打开，务必加 delay=20，给 Lua 加载候选的时间。
+# [rule]
+# id=leave_helper
+# has=MazeHelperSelection
+# click=Button Variant Leave
+# wait=1.2
+# cooldown=6.0
+
+[rule]
+id=leave_shop
+has=GameUi/Maze/MazeShop/
+click=Button Variant Leave
+wait=1.2
+cooldown=6.0
+
+[rule]
+id=route_confirm
+has=RouteSelectButton
+click=RouteSelectButton
+# 给 Lua 一个先手：队伍减员时 Lua 要在同一个路线界面点「中断探索」。
+# 没有 delay 时 C# 规则可能先确认路线，等 Lua 醒来节点已经进去了。
+delay=0.5
+wait=1.5
+cooldown=6.0
+
+[rule]
+id=relic_pick
+has=Relics/Container/RelicCard
+click=Relics/Container/RelicCard
+index=2
+wait=1.0
+cooldown=5.0
+
+# BOSS 战结算：先停 6 秒等「支援」弹窗（中途 BOSS 战后可能出支援），再点下一步
+[rule]
+id=boss_result_next
+dungeon=maze
+has=Result Navigation/Next Button
+has=Boss Health Gauge
+not=MazeHelperSelection
+not=MazeHelperDecision
+click=Result Navigation/Next Button
+wait=1.5
+cooldown=8.0
+delay=6.0
+
+[rule]
+id=battle_next
+dungeon=maze
+has=Result Navigation/Next Button
+not=MazeHelperSelection
+not=MazeHelperDecision
+click=Result Navigation/Next Button
+wait=1.0
+cooldown=4.0
+
+# ---- 战斗副本结算（放在 battle_next 之后：旧 DLL 仍先走 battle_next，新 DLL 才走这里）----
+[rule]
+id=battle_defeat
+dungeon=battle
+has=Result Navigation
+hastext=DEFEAT
+action=pause
+wait=1.0
+cooldown=15.0
+
+[rule]
+id=battle_defeat_cn
+dungeon=battle
+has=Result Navigation
+hastext=战斗失败
+action=pause
+wait=1.0
+cooldown=15.0
+
+[rule]
+id=battle_defeat_jp
+dungeon=battle
+has=Result Navigation
+hastext=敗北
+action=pause
+wait=1.0
+cooldown=15.0
+
+# 结算页：先等 1.5 秒让文本/图片扫描确认不是 DEFEAT，再点「下一步」
+[rule]
+id=battle_result_next
+dungeon=battle
+has=Result Navigation/Next Button
+not=GameUi/Scenario
+not=EpisodePlayVoiceSettingModalFrame
+nottext=DEFEAT
+nottext=战斗失败
+nottext=敗北
+click=Result Navigation/Next Button
+wait=1.5
+cooldown=2.5
+delay=1.5
+
+# 跳过战斗交给 logic.lua 的 maybe_skip_battle（它会检查 Boss Health Gauge）。
+# rules 里再用 has=Skip Button 会抢在 Boss 图标出现前点掉，导致 BOSS 战被跳过、拿不到支援。
+# [rule]
+# id=skip_battle
+# has=Skip Button
+# not=Result Navigation
+# not=Boss Health Gauge
+# click=Skip Button
+# wait=1.2
+# cooldown=3.0
+# delay=1.5
+
+[rule]
+id=result_next
+has=MazeSearchResult
+click=Button Variant Next
+wait=1.2
+cooldown=6.0
+
+[rule]
+id=open_prep
+has=Button Variant Preparation
+click=Button Variant Preparation
+wait=1.2
+cooldown=6.0
+
+[rule]
+id=sortie
+has=Sortie Scale Button
+not=GameUi/Scenario
+not=EpisodePlayVoiceSettingModalFrame
+click=Sortie Scale Button
+wait=1.5
+cooldown=3.5
+
+# ---- 迷宫事件（休息「片刻安宁」/ 选项事件）----
+# 顺序很重要：先判「结果页」的下一步，再看「选项页」。
+# 结果页上仍保留着选项文字（进行休息），旧写法 has=进行休息 会在结果页反复点，白等一分钟。
+# 结果页按钮路径是 OutcomeContainer，和战斗结算的 Result Navigation 不同，不会互相抢。
+[rule]
+id=event_outcome_next
+has=OutcomeContainer/ButtonContainer/Button Variant Next
+click=OutcomeContainer/ButtonContainer/Button Variant Next
+wait=1.5
+cooldown=4.0
+
+# 选项页：没进结果页时才点选项
+[rule]
+id=event_option_rest
+has=进行休息
+not=OutcomeContainer/ButtonContainer
+click=进行休息
+wait=2.0
+cooldown=8.0
+
