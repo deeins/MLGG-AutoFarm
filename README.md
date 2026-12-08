@@ -34,7 +34,7 @@
 
 需要：.NET 6 SDK+、MSVC 2022、Qt 6.12（msvc2022_64）、BepInEx 6 IL2CPP 游戏目录。
 
-路径不用手填：游戏目录、Qt、MSVC 都会自动探测（见 [RELEASE.md](RELEASE.md) 第六节）。
+路径不用手填：游戏目录、Qt、MSVC 都会自动探测（见 [RELEASE.md](RELEASE.md) 的「路径与环境变量」）。
 换机器、或仓库不在游戏目录下时：
 
 ```powershell
