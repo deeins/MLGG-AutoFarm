@@ -17,6 +17,9 @@ MLGG AutoFarm v{{VERSION}}
 
 {{BEPINEX_NOTE}}
 
+不需要另外装 .NET 运行时（BepInEx 自带 dotnet\），也不需要 VC++ 运行库
+（配置器要用的 vcruntime140 / msvcp140 系列已经随包放在 AutoFarm 目录里）。
+
 如果你之前自己装过 BepInEx 6，安装脚本会识别出来并且完全不动它。
 如果你装的是 BepInEx 5.x（Mono 版），两者不能共存，需要先删掉
 winhttp.dll、doorstop_config.ini、.doorstop_version 和 BepInEx 目录再安装。
@@ -24,8 +27,12 @@ winhttp.dll、doorstop_config.ini、.doorstop_version 和 BepInEx 目录再安�
 
 二、安装
 ----------------------------------------
-1. 把压缩包里的 AutoFarm 文件夹整个解压到游戏根目录，例如：
+1. 把压缩包里的 AutoFarm 文件夹整个解压出来。
+   推荐放在游戏根目录（最省事），例如：
        ...\steamapps\common\マブラヴ ガールズガーデン\AutoFarm
+   放在别的位置也可以（比如 D:\Tools\AutoFarm），只是运行 install.bat 时要指定游戏目录：
+       install.bat -GameDir "...\steamapps\common\マブラヴ ガールズガーデン"
+   AutoFarm 放在哪，插件就从哪读 logic.lua / config.json，不要求必须在游戏目录里。
 2. 双击 AutoFarm\install.bat
    脚本会自动：
      - 找到游戏目录；
@@ -34,7 +41,8 @@ winhttp.dll、doorstop_config.ini、.doorstop_version 和 BepInEx 目录再安�
      - 建一个桌面快捷方式。
 3. 从 Steam 正常启动游戏。
    ★ 第一次启动会比较慢：BepInEx 要在本机生成 interop 适配层（约 180MB），
-     可能白屏 / 卡 1-3 分钟，属正常现象，之后每次启动就很快了。
+     可能白屏 / 卡 1-5 分钟（其中 Cpp2IL 分析约 1-2 分钟，占大头），之后每次
+     启动就快很多（通常几十秒）。这是一次性成本，不是卡死。
    ★ 这一步不需要联网：生成 interop 用的 Unity 基础库（BepInEx\unity-libs）
      已经随包带上了。如果之前用的是轻量包、游戏里缺这一层，安装脚本会自动补。
 4. 游戏进标题后，打开桌面「AutoFarm 配置器」，状态栏显示「已停止」即表示
@@ -113,7 +121,8 @@ Q: 游戏里没反应，状态栏一直是「已停止」？
       有 → 配置器里没点「开始」。
 
 Q: 第一次启动游戏卡白屏 / 很久才进去？
-   A: BepInEx 在生成 interop，等 1-3 分钟即可，之后正常；这一步不需要联网。
+   A: BepInEx 在生成 interop，等 1-5 分钟即可（Cpp2IL 约 1-2 分钟），之后正常；
+      这一步不需要联网，第二次启动就不会再等了。
 
 Q: 没网能装能用吗？
    A: 能。安装包已经带了 BepInEx 和生成 interop 所需的 Unity 基础库，

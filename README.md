@@ -19,10 +19,13 @@
 
 ## 快速开始（普通用户）
 
+> 只需要 Windows 10/11 x64 + 游戏本体：.NET 运行时、VC++ 运行库都随包带了，不用另装。
+
 1. 到 [Releases](../../releases) 下载 `MLGG-AutoFarm-v*-win-x64.zip`
-2. 解压到游戏根目录，双击 `AutoFarm\install.bat`
+2. 解压到游戏根目录（推荐；也可以放任意位置，运行 `install.bat -GameDir "..."` 指定游戏目录），
+   双击 `AutoFarm\install.bat`
    （没装过 BepInEx 会自动装好，装过的不动；会自动建桌面快捷方式）
-3. 从 Steam 启动游戏（第一次启动要等 BepInEx 生成 interop，1-3 分钟）
+3. 从 Steam 启动游戏（第一次启动要等 BepInEx 生成 interop，1-5 分钟；之后很快）
 4. 打开「AutoFarm 配置器」，选副本 → 点「开始」
 
 详细步骤和常见问题见压缩包里的 `README.txt`；卸载双击 `uninstall.bat`。

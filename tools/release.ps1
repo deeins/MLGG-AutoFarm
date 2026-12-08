@@ -372,12 +372,18 @@ if (Test-Path $stage) { Remove-Item -LiteralPath $stage -Recurse -Force }
 New-Item -ItemType Directory -Path $app -Force | Out-Null
 New-Item -ItemType Directory -Path (Join-Path $app 'bot\dist') -Force | Out-Null
 
-# 4.1 配置器本体 + Qt 运行库（白名单，避免把 .obj/.cpp/cl.log 带进去）
+# 4.1 配置器本体 + Qt 运行库 + app-local VC++ 运行库（build.bat 会把它们一起放在 build_rel 根目录）
 Copy-Item -LiteralPath $qtExe -Destination $app -Force
-foreach ($dll in @('Qt6Core.dll', 'Qt6Gui.dll', 'Qt6Widgets.dll', 'Qt6Svg.dll')) {
-    $srcDll = Join-Path $qtBuild $dll
-    if (Test-Path $srcDll) { Copy-Item -LiteralPath $srcDll -Destination $app -Force }
-    else { Warn "缺少 $dll（检查 windeployqt / 回退复制是否成功）" }
+foreach ($dll in (Get-ChildItem -LiteralPath $qtBuild -Filter *.dll -ErrorAction SilentlyContinue)) {
+    Copy-Item -LiteralPath $dll.FullName -Destination $app -Force
+}
+foreach ($must in @('Qt6Core.dll', 'Qt6Gui.dll', 'Qt6Widgets.dll')) {
+    if (-not (Test-Path (Join-Path $app $must))) { Warn "缺少 $must（检查 windeployqt / 回退复制是否成功）" }
+}
+if (-not (Test-Path (Join-Path $app 'vcruntime140.dll'))) {
+    Warn '缺少 vcruntime140.dll：没装 VC++ 运行库的玩家会打不开配置器（检查 build.bat 的 VC runtime 步骤）'
+} else {
+    Good 'VC++ 运行库已随包（app-local）'
 }
 foreach ($sub in @('platforms', 'styles')) {
     $srcSub = Join-Path $qtBuild $sub

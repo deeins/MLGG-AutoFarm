@@ -44,6 +44,7 @@ MLGG-AutoFarm-v0.4.0-win-x64.zip
 └─ AutoFarm\
    ├─ AutoFarmConfigurator.exe          配置器（双击运行，无控制台窗口）
    ├─ Qt6Core.dll / Qt6Gui.dll / ...    Qt 运行库
+   ├─ vcruntime140.dll / msvcp140*.dll  app-local VC++ 运行库（玩家不用另装）
    ├─ platforms\qwindows.dll            平台插件（缺了配置器起不来）
    ├─ styles\qmodernwindowsstyle.dll
    ├─ install.bat / install.ps1         安装：补 BepInEx + 建目录联接 + 快捷方式
@@ -139,6 +140,10 @@ powershell -NoProfile -ExecutionPolicy Bypass -File AutoFarm\bot\tools\sync_scri
   **interop 本身（180MB）仍然必须本地生成**：它是按当前游戏程序集现场反编译出来的，
   版本一变就失效，所以永远不打包。
 - 体积：81MB 原始（其中 unity-libs 9.1MB），zip 里大约 +37MB（总包 ~49MB）。
+- 运行前置：Windows 10 / 11 x64 + 游戏本体，就这两条。**不需要 .NET**——
+  `dotnet\` 是 BepInEx 自带的 .NET 6 运行时；**不需要 VC++ 运行库**——配置器要用的
+  `vcruntime140*` / `msvcp140*` 以 app-local 方式随包（`build.bat` 从 VS 可再发行目录
+  或 System32 拷进输出目录）。
 - 行为：`install.ps1` 先检测
   - 已有 BepInEx 6 → 本体**完全不动**；只在缺 `BepInEx\unity-libs` 时补这一层；
   - 检测到 BepInEx 5.x → 拒绝安装并提示先清理（5 和 6 不能共存）；
@@ -193,7 +198,8 @@ pwsh -File tools/release.ps1 -DataOnly       # 只把脚本/规则/配置刷进�
    - `config.json` 必须是合法 JSON（防止把损坏的配置发出去）；
    - 读 PE 头确认 exe 是 `WINDOWS` 子系统（否则双击会弹黑框）；
    - 核对 exe 的 `FileVersion` 与版本号一致。
-6. **打 zip**：压缩包顶层就是 `AutoFarm\`，解压到游戏根目录即用；
+6. **打 zip**：压缩包顶层就是 `AutoFarm\`，解压到游戏根目录即用（也可以放别处，
+   `install.bat -GameDir` 指定游戏目录）；
    同时生成 `SHA256SUMS.txt`。
 
 产物都在 `dist/release/`：
@@ -344,7 +350,8 @@ $env:MLGG_REPO_DIR = "E:\work\OtherWork\MLGG-AutoFarm"
       启动游戏确认日志里有 `AutoFarm vX.Y.Z loaded`
 - [ ] 配置器能读到 `status.json`、能点「开始」
 - [ ] 上传 zip + `SHA256SUMS.txt`，打好 tag
-- [ ] （可选）在 Release 说明里写清楚「内置 BepInEx，无需另装」和首次启动会慢 1-3 分钟
+- [ ] （可选）在 Release 说明里写清楚「内置 BepInEx，无需另装」和首次启动会慢 1-5 分钟
+      （其中 Cpp2IL 约 1-2 分钟，一次性）
 
 ---
 

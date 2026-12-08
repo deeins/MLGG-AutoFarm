@@ -67,6 +67,15 @@ if not exist "%OUT%\platforms\qwindows.dll" (
     copy /y "%QT%\plugins\styles\qmodernwindowsstyle.dll" "%OUT%\styles\" >nul
 )
 if not exist "%OUT%\platforms\qwindows.dll" goto :fail
+
+rem App-local VC++ runtime: players without the VC++ redist can still start the app.
+echo === VC runtime (app-local) ===
+set "CRT=%VCToolsRedistDir%x64\Microsoft.VC143.CRT"
+if not exist "%CRT%\vcruntime140.dll" set "CRT=%SystemRoot%\System32"
+for %%f in (vcruntime140.dll vcruntime140_1.dll msvcp140.dll msvcp140_1.dll msvcp140_2.dll) do (
+    if exist "%CRT%\%%f" if not exist "%OUT%\%%f" copy /y "%CRT%\%%f" "%OUT%\" >nul
+)
+
 echo === OK ===
 goto :eof
 

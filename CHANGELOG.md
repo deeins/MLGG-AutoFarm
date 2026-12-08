@@ -113,6 +113,10 @@
 - 工具脚本不再依赖 `tools\` 这一层：仓库根改为按 `VERSION` + `bot\` 标记向上查找
   （`release` / `make_bepinex_bundle` / `switch_plugin` / `sync_to_repo` / `mkres` / `gen_icon`），
   脚本整体换目录名或层级也能工作
+- 配置器随包附带 app-local VC++ 运行库（vcruntime140 / msvcp140 系列），
+  玩家不需要另外安装 VC++ Redistributable；.NET 运行时本来就由 BepInEx 自带
+- 首启时间口径改为 1-5 分钟（实测 Cpp2IL 约 73 秒 + 生成 interop 约 45 秒，一次性）
+- README 澄清 AutoFarm 不一定要放在游戏根目录，放别处可用 `install.bat -GameDir` 指定
 - 配置器加入应用图标与版本信息，改为 GUI 子系统（不再弹控制台窗口）
 - 安装/卸载改为目录联接（junction），配置器与插件共用同一份 `config.json`
 
