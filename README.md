@@ -15,6 +15,7 @@
 - **调装商店**：按类别优先级、百分比 / 目标等级、每日次数与龙宫矿预算自动购买
 - **外援**：按角色优先级自动选人、编队、替换
 - **配置器**：副本参数、商店策略可视化编辑，实时状态、运行日志面板
+- **可编辑评分表**：遗物 / 路线 / 角色的分数用 Excel 维护（`bot/data/scoring/`），双击导入脚本生效
 - **热加载**：`rules.txt` / `config.json` / `logic.lua` 改完 1 秒内生效
 
 ## 快速开始（普通用户）
@@ -96,9 +97,11 @@ pwsh -File tools\sync_to_repo.ps1 -Target E:\work\OtherWork\MLGG-AutoFarm
 bot/
   AutoFarm/           C# 插件源码（BepInEx 6 IL2CPP）
   scripts/            Lua 模块，按 build_order.txt 合成 logic.lua
+  data/scoring/       评分表源文件（遗物 / 路线 / 角色 xlsx，导入后生成 Lua）
   dist/               运行时目录（插件从 BepInEx 加载的就是这里）
-  docs/               设计文档：引擎、脚本 API、规则语法、迷宫流程
+  docs/               设计文档：引擎、脚本 API、规则语法、迷宫流程、评分表
   tools/              同步/部署/看门狗脚本
+    scoring/          评分表导入/导出脚本
 ui/QtConfigurator/    配置器（Qt6 Widgets，纯手写 UI）
 packaging/            发布包里的安装脚本与用户说明模板
 tools/                发布流水线（release.ps1）、工作区↔正式仓库对比同步（sync_to_repo.ps1）、BepInEx 随包生成、图标生成
@@ -110,6 +113,7 @@ research/             分析、模拟器、工具（不参与发布）
 ## 文档
 
 - 整体索引：[bot/docs/00-INDEX.md](bot/docs/00-INDEX.md)
+- 评分表（遗物 / 路线 / 角色）：[bot/docs/75-SCORING-TABLES.md](bot/docs/75-SCORING-TABLES.md)
 - 脚本 API：[bot/docs/20-SCRIPT-API.md](bot/docs/20-SCRIPT-API.md)
 - 规则语法：[bot/docs/30-RULES.md](bot/docs/30-RULES.md)
 - 发版说明：[RELEASE.md](RELEASE.md)

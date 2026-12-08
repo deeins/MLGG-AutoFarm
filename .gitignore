@@ -34,6 +34,10 @@ bot/dist/*.empty-*.bak
 # 许可证全文 third_party/LGPL-2.1.txt 需要提交
 third_party/bepinex/
 
+# ---- 个人本地笔记（不提交） ----
+# 例：COMMIT.local.md —— 本机路径/沙盒相关的个人流程
+*.local.md
+
 # ---- 开发期临时文件 ----
 *.user
 *.swp

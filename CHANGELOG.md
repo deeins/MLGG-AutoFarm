@@ -2,6 +2,16 @@
 
 ## 未发布
 
+**评分表（可编辑）**
+- 遗物 / 路线 / 角色三张评分表统一成 Excel 维护：源文件在 `bot/data/scoring/*.xlsx`，
+  双击 `bot/tools/导入*.cmd` 先预览再导入，自动重建 `dist/logic.lua`。
+- 角色评分从 CSV 迁到 `characters.xlsx`（97 条逐字段校验一致）；生成
+  `45_helper_meta.lua` 时额外输出 `HELPER_SCORE_CFG`（主定位 / 稀有度 / 评级 / 属性四张换算表），
+  `80_helper.lua` 优先读它，生成表缺失时回退到代码里的默认值。
+- 路线评分支持从 `40_config.lua` 反向导出（`导出路线评分.cmd`），表改乱了可一键重置；
+  导入只改数值，不动注释和排版。
+- 新增文档 [`bot/docs/75-SCORING-TABLES.md`](bot/docs/75-SCORING-TABLES.md)（流程、字段、排障）。
+
 **界面**
 - 配置器窗口可以调整大小了：拖窗口四边/四角即可缩放（最小 940×620），
   标题栏新增「□ 最大化 / ❐ 还原」按钮，双击标题栏也能最大化/还原；

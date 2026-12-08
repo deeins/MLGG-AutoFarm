@@ -197,6 +197,8 @@ python bot/tools/scoring/char_apply.py --write   # 生成 45_helper_meta.lua 并
 > 旧版会把 GameKee 的“另一套称号”自动塞进 `aliases`，看起来像称号写了两遍；
 > 现在 `name` 单独一列，`aliases` 只保留人工填的短名/别名（可留空）。
 
+> 表结构、导入命令、校验规则的完整说明见 [75-SCORING-TABLES.md](75-SCORING-TABLES.md)。
+
 `helper_meta` 的匹配优先级：
 
 1. `HELPER_META` 里 `mid` 精确匹配（`helper_dump` 有 masterId 时）；

@@ -10,7 +10,8 @@
 |---|---|---|
 | 调购买优先级 / 目标等级 / 权重 | 配置器 UI | 否 |
 | 改购买算法（分配、倍率、停止条件） | `scripts/maze/20_shop.lua` | 否 |
-| 改迷宫决策（路线/遗物/外援/事件） | `scripts/maze/50_decision.lua`、`80_helper.lua` | 否 |
+| 调遗物 / 路线 / 角色评分 | `data/scoring/*.xlsx` → 双击 `导入*.cmd`（见 [75](75-SCORING-TABLES.md)） | 否 |
+| 改迷宫决策逻辑（评分公式、判定顺序） | `scripts/maze/50_decision.lua`、`80_helper.lua` | 否 |
 | 改战斗副本 Lua（跳过/恢复） | `scripts/battle/*.lua`、`scripts/shared/20_recover.lua` | 否 |
 | 改公共工具 | `scripts/shared/10_util.lua` | 否 |
 | 加新界面流程（点某个新按钮） | `dist/rules.txt` | 否 |

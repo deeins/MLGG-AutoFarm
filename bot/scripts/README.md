@@ -29,8 +29,9 @@ scripts/
 │  ├─ 10_area.lua         # 区域弹窗读取 + area() 校验
 │  ├─ 20_shop.lua         # 调装商店购买
 │  ├─ 30_on_screen.lua    # on_screen("迷宫结算") 失败提醒
-│  ├─ 40_config.lua       # MAZE 调参表 + S 运行时状态 + maze_cfg()
-│  ├─ 50_decision.lua     # 队伍读取、遗物/路线评分、事件、handle_*
+│  ├─ 40_config.lua       # MAZE 调参表 + S 运行时状态 + maze_cfg()（路线参数会被导入脚本就地改数值）
+│  ├─ 45_helper_meta.lua  # 角色评分表 HELPER_META + HELPER_SCORE_CFG（自动生成，勿手改）
+│  ├─ 50_decision.lua     # 队伍读取、遗物/路线评分、事件、handle_*（RELIC_TABLE 是生成块）
 │  ├─ 60_scout.lua        # 关卡准备战力侦察、结算侦察
 │  ├─ 70_shop_floor.lua   # 迷宫内商店（龙宫矿买遗物）
 │  ├─ 80_helper.lua       # 外援/支援选择
@@ -77,5 +78,9 @@ powershell -NoProfile -ExecutionPolicy Bypass -File bot\tools\sync_scripts.ps1 -
 - `build_order.txt` 的顺序就是 Lua 的 `local` 作用域顺序：后面的文件能用前面的，
   前面的不能用后面的。新增/移动模块后如果运行时报 `attempt to call a nil value`，
   先检查是不是被引用方排在了引用方后面。
+- **有些内容不是手写的**：`maze/45_helper_meta.lua` 整文件由 `bot/tools/scoring/char_apply.py` 生成；
+  `50_decision.lua` 里的 `RELIC_TABLE` 标记块由 `relic_apply.py` 生成；`40_config.lua` 的路线参数由
+  `route_apply.py` 就地改数值。改这些请改 `bot/data/scoring/*.xlsx`，说明见
+  [docs/75-SCORING-TABLES.md](../docs/75-SCORING-TABLES.md)。
 - `sync_scripts.ps1` 带 UTF-8 BOM，PowerShell 5.1 / 7 都可运行。
 - 引擎 DLL 的改动仍然需要重编译 + 重启游戏；本目录只影响 Lua。

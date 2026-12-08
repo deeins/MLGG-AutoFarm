@@ -6,6 +6,9 @@
 
 决策全部是 Lua，改完存盘即生效（不用重编译插件）；只有读取原语变了才需要重编译。
 
+> 三张评分表（遗物 / 路线 / 角色）不在 Lua 里手改：改 `bot/data/scoring/*.xlsx` 后跑导入脚本，
+> 见 [75-SCORING-TABLES.md](75-SCORING-TABLES.md)。
+
 ---
 
 ## 1. 引擎提供了什么
@@ -186,7 +189,7 @@ BepInEx 的 `LogOutput.log` 每次启动都会被覆盖，所以关键判断额�
 | `固定次数`（默认） | 和以前一样，`loops` 次跑完就停 |
 | `目标完成` | 每轮商店结束后检查所有启用目标，全达成才停；`loops` 退化为**上限** |
 
-「目标」的判定（[maze/20_shop.lua](bot/scripts/maze/20_shop.lua) `shop_targets_summary`）：
+「目标」的判定（[maze/20_shop.lua](../scripts/maze/20_shop.lua) `shop_targets_summary`）：
 
 - 等级商品：当前等级 ≥ `targetLevel`（`maxLevel=true` 时看是否 LvMAX）
 - 每日商品：当天「今日购买次数」买完就算完成

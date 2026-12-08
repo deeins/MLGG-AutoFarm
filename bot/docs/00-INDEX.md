@@ -31,6 +31,7 @@
 ┌───────────────▼──────────────────────────────┐
 │  rules.txt        迷宫流程规则（屏幕→点击）   │
 │  config.json      用户配置（优先级/目标/权重）│
+│  data/scoring/    评分表（xlsx→导入生成 Lua） │
 └──────────────────────────────────────────────┘
 ```
 
@@ -39,6 +40,7 @@
 | 层 | 负责 | 改动频率 | 生效方式 |
 |---|---|---|---|
 | Lua `scripts/` | 业务逻辑（迷宫/战斗分流、区域、购买、外援） | 高 | 改模块 → `sync_scripts.ps1` → 点开始/重启游戏后重载 |
+| `data/scoring/*.xlsx` | 遗物 / 路线 / 角色评分表 | 中 | 双击 `导入*.cmd` → 自动 sync → 重载（见 [75](75-SCORING-TABLES.md)） |
 | `rules.txt` | 固定流程（屏幕 → 点哪个按钮） | 中 | 1 秒内生效 |
 | `config.json` | 用户配置 | 高 | 1~2 秒生效 |
 | C# 插件 | UI 扫描/点击/解析原语 | 低 | 需重启游戏 |
@@ -60,6 +62,7 @@
 | `72-ROLE-PRIORITY.md` | 按官方职介的角色总表与优先级（97 人） |
 | `73-SUPPORT-STRATEGY.md` | 支援/外援选取策略：触发、评分、编成规则、待办 |
 | `74-PRESCORE-PLAN.md` | 支援预评分与类型/属性池选择（规划） |
+| `75-SCORING-TABLES.md` | **三张评分表**（遗物 / 路线 / 角色）：xlsx 维护 → 导入脚本 → Lua 的完整流程、字段说明、排障 |
 | `80-BETTER-MUV-PORTING.md` | 桌面端竞品 Better-Muv 的可移植逻辑（失败恢复/进度心跳/规则校验/离线回放） |
 | `81-MOBILE-AUTOMAZE-PORTING.md` | 手机端 auto-maze 的可移植逻辑（单写者点击仲裁/期望态/锚点门控）与反例 |
 | `82-FORMATION-DESIGN.md` | 编队/外援/商店对照与实现方案（界面路径、组件字段、三条路线） |
@@ -95,14 +98,24 @@ tool/bot/
 │   ├── armed.txt / pause.txt 运行开关
 │   └── *.log / *.txt         诊断产物
 ├── stage2/              构建输出（部署前暂存）
+├── data/                人工维护的数据
+│   └── scoring/         ★ 三张评分表（xlsx，导入后生成 Lua）
+│       ├── relics.xlsx      遗物评级
+│       ├── routes.xlsx      路线评分
+│       └── characters.xlsx  角色评分
 ├── docs/                本目录
 │   └── legacy/          旧文档归档
 ├── logs/                历史日志归档（可选）
 ├── tools/               部署与同步脚本
+│   ├── scoring/         ★ 评分表导入/导出脚本（.py）
+│   ├── 导入*.cmd        遗物 / 路线 / 角色评分表的双击入口
 │   ├── swap_plugin.ps1  关游戏后自动替换 DLL
 │   └── sync_scripts.ps1 按 build_order.txt 合成 dist/logic.lua
-└── research/            逆向调研产物（游戏内部数据模型调研）
+└── archive/             历史归档（含 20261207_scoring_migration）
 ```
+
+> `tool/research/`（**不在 `bot/` 下**）：逆向调研与离线工具 —— `luacheck`（Lua 语法检查）、
+> `mazesim`（决策层离线回归）、`metainspect`、`train`。
 
 ---
 
