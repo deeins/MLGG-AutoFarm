@@ -124,6 +124,13 @@ Q: 第一次启动游戏卡白屏 / 很久才进去？
    A: BepInEx 在生成 interop，等 1-5 分钟即可（Cpp2IL 约 1-2 分钟），之后正常；
       这一步不需要联网，第二次启动就不会再等了。
 
+Q: 装好之后我把 AutoFarm 文件夹挪到了别的位置，插件就不加载了？
+   A: 目录联接里存的是绝对路径，移动 AutoFarm 后联接会断（BepInEx\plugins\AutoFarm
+      会变成一个空目录）。在新位置重新运行 install.bat 即可，它会删掉旧联接、
+      按新路径重建，数据（config.json 等）跟着文件夹一起走。
+      如果要迁移整个游戏目录：先跑一次 uninstall.bat 删掉联接，再拷贝游戏，
+      到新位置重新 install.bat。
+
 Q: 没网能装能用吗？
    A: 能。安装包已经带了 BepInEx 和生成 interop 所需的 Unity 基础库，
       装完直接进游戏即可（首启只是本地计算慢一点）。

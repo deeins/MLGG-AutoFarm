@@ -82,6 +82,10 @@ MLGG-AutoFarm-v0.4.0-win-x64.zip
 > 复制一份到 plugins 下就会有两份配置，改了不起作用。联接是零成本的，
 > 卸载就是删链接，游戏和 BepInEx 都不动。
 
+> 注意：联接存的是**绝对路径**。安装后移动/重命名 `AutoFarm` 会让联接断链
+> （`plugins\AutoFarm` 变成空目录，插件不加载），在新位置重新跑一次 `install.bat`
+> 即可修复；迁移整个游戏目录前先 `uninstall.bat` 删掉联接再拷。
+
 ### 脚本是模块化的，包里也带源码
 
 Lua 不是单个文件：`bot/scripts/` 下是 16 个模块（`shared/` `maze/` `battle/`），
