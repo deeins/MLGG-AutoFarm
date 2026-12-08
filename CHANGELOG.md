@@ -117,8 +117,9 @@
   玩家不需要另外安装 VC++ Redistributable；.NET 运行时本来就由 BepInEx 自带
 - 首启时间口径改为 1-5 分钟（实测 Cpp2IL 约 73 秒 + 生成 interop 约 45 秒，一次性）
 - README 澄清 AutoFarm 不一定要放在游戏根目录，放别处可用 `install.bat -GameDir` 指定
-- 文档补充：目录联接是绝对路径，移动 AutoFarm 后需在新位置重跑 `install.bat` 修复；
-  迁移游戏目录前先 `uninstall.bat`
+- 文档补充：目录联接是绝对路径，移动 AutoFarm 后在新位置重跑 `install.bat` 即可修复，
+  只重建联接、不动 BepInEx/interop；跨盘迁移游戏目录用 `rmdir`（不带 `/s`）或
+  `uninstall.bat -KeepBepInEx`，普通 `uninstall.bat` 会连 BepInEx/interop 一起删
 - 配置器加入应用图标与版本信息，改为 GUI 子系统（不再弹控制台窗口）
 - 安装/卸载改为目录联接（junction），配置器与插件共用同一份 `config.json`
 

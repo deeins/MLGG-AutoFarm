@@ -150,7 +150,8 @@ Write-Host "游戏目录：$GameDir" -ForegroundColor Green
 Write-Host ''
 Write-Host '== 检查 BepInEx ==' -ForegroundColor Cyan
 $needBepInEx = $false
-if (Test-BepInEx6 $GameDir) {
+$bepInExExisted = Test-BepInEx6 $GameDir
+if ($bepInExExisted) {
     Write-Host '  已安装 BepInEx 6，保持不动' -ForegroundColor Green
     # 本包若带了 unity-libs 而游戏里没有（例如之前用的是轻量包/自己装的干净 BepInEx），
     # 补上这一份，首次启动就不需要联网去 unity.bepinex.dev 下载。
@@ -219,6 +220,9 @@ if ($existing) {
 New-Item -ItemType Junction -Path $target -Target $dist | Out-Null
 if (-not (Test-Path (Join-Path $target 'logic.lua'))) { Fail "建立联接后校验失败：$target 里看不到 logic.lua" }
 Write-Host "  已建立目录联接：$target" -ForegroundColor Green
+if ($bepInExExisted) {
+    Write-Host '  （只重建了联接：BepInEx 与 interop 未动，下次启动不会重新生成）' -ForegroundColor DarkGray
+}
 
 # ---------------------------------------------------------------- 快捷方式
 if (-not $NoShortcut) {

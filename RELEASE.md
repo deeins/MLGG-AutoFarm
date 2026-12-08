@@ -84,7 +84,9 @@ MLGG-AutoFarm-v0.4.0-win-x64.zip
 
 > 注意：联接存的是**绝对路径**。安装后移动/重命名 `AutoFarm` 会让联接断链
 > （`plugins\AutoFarm` 变成空目录，插件不加载），在新位置重新跑一次 `install.bat`
-> 即可修复；迁移整个游戏目录前先 `uninstall.bat` 删掉联接再拷。
+> 即可修复——**只重建联接，BepInEx 与 interop 不动，下次启动不会重新生成**。
+> 跨盘迁移游戏目录前只删联接（`rmdir` 不带 `/s`，或 `uninstall.bat -KeepBepInEx`）；
+> 普通 `uninstall.bat` 会连 BepInEx/interop 一起删，导致下次启动重新生成。
 
 ### 脚本是模块化的，包里也带源码
 

@@ -128,8 +128,12 @@ Q: 装好之后我把 AutoFarm 文件夹挪到了别的位置，插件就不加�
    A: 目录联接里存的是绝对路径，移动 AutoFarm 后联接会断（BepInEx\plugins\AutoFarm
       会变成一个空目录）。在新位置重新运行 install.bat 即可，它会删掉旧联接、
       按新路径重建，数据（config.json 等）跟着文件夹一起走。
-      如果要迁移整个游戏目录：先跑一次 uninstall.bat 删掉联接，再拷贝游戏，
-      到新位置重新 install.bat。
+      如果要迁移游戏目录：同一磁盘直接移动即可（联接会跟着走）；跨盘复制前
+      只删联接，不要卸载：
+          rmdir "BepInEx\plugins\AutoFarm"      （不要加 /s，只删链接）
+      或者用 uninstall.bat -KeepBepInEx（保留 BepInEx 和 interop）。
+      不要用普通 uninstall.bat 做这一步——它会连 BepInEx 和 interop 一起删掉，
+      下次启动要重新生成（多等几分钟）。
 
 Q: 没网能装能用吗？
    A: 能。安装包已经带了 BepInEx 和生成 interop 所需的 Unity 基础库，
