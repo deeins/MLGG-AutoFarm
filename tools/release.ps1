@@ -66,6 +66,23 @@ function Get-BepInfo([string]$AppDir) {
     return [ordered]@{ version = $v; files = $f.Count; size = ($f | Measure-Object Length -Sum).Sum }
 }
 
+# 文本适配表：整个 textmap 目录一起同步（新增/删除 profile 都不会漏）
+function Sync-TextMap([string]$DestDist) {
+    $src = Join-Path $distDir 'textmap'
+    if (-not (Test-Path $src)) {
+        Warn '缺少 bot\dist\textmap：发布包将没有可编辑的文本适配表（插件会退回内置兜底）'
+        return
+    }
+    $dst = Join-Path $DestDist 'textmap'
+    if (Test-Path $dst) { Remove-Item -LiteralPath $dst -Recurse -Force }
+    Copy-Item -LiteralPath $src -Destination $dst -Recurse -Force
+    # 运行期生成的“未命中”清单属于个人环境，不随包发
+    $miss = Join-Path $dst 'textmap_miss.txt'
+    if (Test-Path $miss) { Remove-Item -LiteralPath $miss -Force }
+    $n = @(Get-ChildItem -LiteralPath $dst -File).Count
+    Good ("文本适配表 {0} 个文件" -f $n)
+}
+
 # 重写 build-info.json（BepInEx 只记摘要，其余逐文件记 sha256）
 function Write-BuildInfo([string]$AppDir, $BepInfo) {
     $bepRoot = Join-Path $AppDir 'bepinex'
@@ -301,6 +318,7 @@ if ($DataOnly) {
         Copy-Item -LiteralPath (Join-Path $distDir $f) -Destination $dst -Force
         Good ("{0,-11} -> {1:N0} 字节" -f $f, (Get-Item $dst).Length)
     }
+    Sync-TextMap $rd
 
     # 模块源码也要一起刷新，否则包里的 scripts\ 会和合成出来的 logic.lua 对不上
     $scriptModules = Sync-ScriptTree $app
@@ -401,6 +419,7 @@ Copy-Item -LiteralPath $ms -Destination $rd -Force
 foreach ($f in @('logic.lua', 'rules.txt', 'config.json')) {
     Copy-Item -LiteralPath (Join-Path $distDir $f) -Destination $rd -Force
 }
+Sync-TextMap $rd
 
 # 4.2b 模块化 Lua 源码 + 合成工具：发布之后仍能按模块调脚本
 $scriptModules = Sync-ScriptTree $app
@@ -461,6 +480,10 @@ $required = @(
     'bot\dist\logic.lua',
     'bot\dist\rules.txt',
     'bot\dist\config.json',
+    'bot\dist\textmap\official-cn.json',
+    'bot\dist\textmap\jp.json',
+    'bot\dist\textmap\fan-cn.json',
+    'bot\dist\textmap\custom.json',
     'bot\scripts\build_order.txt',
     'bot\scripts\logic.lua',
     'bot\tools\sync_scripts.ps1',

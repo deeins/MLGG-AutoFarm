@@ -77,6 +77,9 @@ namespace MLGG.AutoFarm
     public class CfgRoot
     {
         public string activeDungeon { get; set; } = "";
+        // 文本适配表：auto / official-cn / jp / fan-cn / custom
+        // 旧配置没有这个字段时按 auto 处理（同时识别所有版本）
+        public string textProfile { get; set; } = "auto";
         public List<CfgDungeon> dungeons { get; set; } = new List<CfgDungeon>();
 
         public CfgDungeon Active()

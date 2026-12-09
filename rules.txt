@@ -122,7 +122,7 @@ cooldown=2.5
 [rule]
 id=battle_sim_no_attempts
 dungeon=battle
-hastext=今日挑战次数已用
+hastext=挑战次数已用
 action=pause
 wait=1.0
 cooldown=60.0
@@ -319,9 +319,9 @@ cooldown=4.0
 # 选项页：没进结果页时才点选项
 [rule]
 id=event_option_rest
-has=进行休息
+has=休息
 not=OutcomeContainer/ButtonContainer
-click=进行休息
+click=休息
 wait=2.0
 cooldown=8.0
 

@@ -22,9 +22,22 @@ import common
 
 XLSX = common.XLSX_RELICS
 LUA_SRC = common.LUA_DECISION
+LUA_MID = os.path.join(os.path.dirname(LUA_SRC), '46_relic_mid.lua')
+RELIC_LIST = os.path.join(common.ROOT, 'bot', 'dist', 'relics_list.txt')
 
 SHEET = '遗物评级'
-COL_NAME, COL_GRADE, COL_NOTE = 0, 5, 6
+COL_NAME, COL_DESC, COL_GRADE, COL_NOTE, COL_ID = 0, 1, 5, 6, 7
+
+# 与 50_decision.lua 的 RELIC_TAGS 保持一致；生成 RELIC_TAGS_BY_MID 用
+RELIC_TAG_KEYWORDS = {
+    'revive': ['复活', '苏生', '复生', '不屈', '免死', '再起', '復活', '蘇生'],
+    'heal': ['恢复', '回复', '治疗', '治愈', '完全恢复', '最大HP', '回復', '治癒'],
+    'defense': ['护盾', '减伤', '受到伤害', '防御', '装甲', '降低', 'シールド', '軽減', '被ダメージ'],
+    'speed': ['速度', '行动', '行動'],
+    'attack': ['攻击力', '暴击', '技能威力', '威力', '增幅', '伤害', '攻撃力', '会心', 'ダメージ'],
+    'growth': ['成长', '每场战斗', '每次战斗', '战斗后', '累积', '层数', '成長', '戦闘後', '蓄積', 'スタック'],
+    'economy': ['龙宫矿', '报酬', '掉落', '龍宮鉱', '報酬', 'ドロップ'],
+}
 
 # 评级 → 权重。改这里要同步改 xlsx 的「评级说明」页。
 # 顺序必须单调：S > A > B > C > D > E > F
@@ -42,6 +55,24 @@ NOTE_RE = re.compile(r'note\s*=\s*"((?:[^"\\]|\\.)*)"')
 
 # ---------------- 读 Excel ----------------
 
+def read_relic_ids():
+    """relics_list.txt：官方中文版遗物 ID + 名字，给旧 xlsx 兜底（新建骨架表时没有 ID 列）。"""
+    out = {}
+    if not os.path.exists(RELIC_LIST):
+        return out
+    with open(RELIC_LIST, encoding='utf-8', errors='replace') as fh:
+        for line in fh:
+            f = line.rstrip('\n').split('\t')
+            if len(f) < 4 or not f[0].isdigit():
+                continue
+            rid = int(f[0])
+            for part in re.split(r'\s*/\s*', f[3]):
+                nm = re.sub(r'^[A-Za-z]+\s*:\s*', '', part).strip()
+                if nm:
+                    out[nm] = rid
+    return out
+
+
 def read_xlsx():
     from openpyxl import load_workbook
     if not os.path.exists(XLSX):
@@ -52,12 +83,22 @@ def read_xlsx():
         raise SystemExit('relics.xlsx 里没有「%s」页（现有：%s）'
                          % (SHEET, '、'.join(wb.sheetnames)))
     ws = wb[SHEET]
+    id_fallback = read_relic_ids()
 
     rows, dups, bad = {}, [], []
     for row in ws.iter_rows(min_row=2, values_only=True):
         name = (row[COL_NAME] or '').strip() if len(row) > COL_NAME and row[COL_NAME] else ''
+        desc = (row[COL_DESC] or '').strip() if len(row) > COL_DESC and row[COL_DESC] else ''
         grade = (row[COL_GRADE] or '').strip().upper() if len(row) > COL_GRADE else ''
         note = (row[COL_NOTE] or '').strip() if len(row) > COL_NOTE else ''
+        rid = 0
+        if len(row) > COL_ID and row[COL_ID] is not None:
+            try:
+                rid = int(row[COL_ID])
+            except (TypeError, ValueError):
+                rid = 0
+        if not rid and name:
+            rid = id_fallback.get(name, 0)
         if not name:
             continue
         if name in rows:
@@ -71,7 +112,7 @@ def read_xlsx():
         if main not in GRADE_SCORE:
             bad.append((name, '评级 %r 不认识' % grade))
             continue
-        rows[name] = (main, note)
+        rows[name] = (main, note, rid, desc)
     if dups:
         raise SystemExit('Excel 里有重名遗物，先改掉：' + '、'.join(dups))
     return rows, bad
@@ -109,7 +150,7 @@ def pad(s, width):
 
 def build_block(entries):
     lines = [BEGIN + HEADER, 'local RELIC_TABLE = {']
-    for name, score, grade, note, manual in sorted(entries, key=lambda e: (-e[1], e[0])):
+    for name, score, grade, note, manual, _rid, _desc in sorted(entries, key=lambda e: (-e[1], e[0])):
         note_part = ', note = %s' % common.lua_str(note) if note else ''
         lines.append('    [%s] = { score = %d%s },   -- %s%s'
                      % (common.lua_str(name), score, note_part, grade,
@@ -117,6 +158,50 @@ def build_block(entries):
     lines.append('}')
     lines.append(END)
     return '\n'.join(lines)
+
+
+MID_BEGIN = '-- >>> RELIC_SCORE_BY_MID'
+MID_END = '-- <<< RELIC_SCORE_BY_MID'
+
+
+def relic_tags_of(name, desc):
+    text = (name or '') + ' ' + (desc or '')
+    out = []
+    for tag, kws in RELIC_TAG_KEYWORDS.items():
+        for kw in kws:
+            if kw in text:
+                out.append(tag)
+                break
+    return out
+
+
+def build_mid_block(entries):
+    """ID -> 分数 / ID -> 标签。日文/汉化版名字会变，但 MazeRelicMaster.Id 不变。"""
+    by_id = {}
+    tags_by_id = {}
+    for name, score, _grade, _note, _manual, rid, desc in entries:
+        if not rid or rid <= 0:
+            continue
+        by_id[rid] = max(by_id.get(rid, -1), score)
+        tags = relic_tags_of(name, desc)
+        if tags:
+            tags_by_id[rid] = tags
+
+    lines = [MID_BEGIN,
+             '-- 由 bot/tools/scoring/relic_apply.py 从 relics.xlsx 的 ID 列生成，别手改。',
+             '-- 遗物名会随版本/汉化变化，评分和标签都按 MazeRelicMaster.Id 走。',
+             'RELIC_SCORE_BY_MID = {']
+    for rid in sorted(by_id):
+        lines.append('    [%d] = %d,' % (rid, by_id[rid]))
+    lines.append('}')
+    lines.append('')
+    lines.append('RELIC_TAGS_BY_MID = {')
+    for rid in sorted(tags_by_id):
+        body = ', '.join('%s = true' % t for t in tags_by_id[rid])
+        lines.append('    [%d] = { %s },' % (rid, body))
+    lines.append('}')
+    lines.append(MID_END)
+    return '\n'.join(lines) + '\n'
 
 
 # ---------------- 主流程 ----------------
@@ -149,9 +234,9 @@ def main():
     for name, why in bad:
         print('  skip %s：%s' % (name, why))
 
-    # 合并：Excel 定名字/评级/备注，带 * 的手调分数保留
+    # 合并：Excel 定名字/评级/备注/ID，带 * 的手调分数保留
     entries, kept = [], []
-    for name, (grade, note) in rows.items():
+    for name, (grade, note, rid, desc) in rows.items():
         mapped = GRADE_SCORE[grade]
         score = mapped
         manual = False
@@ -165,13 +250,13 @@ def main():
             elif prev_manual and prev_grade != grade:
                 print('  手调作废：%s 评级 %s → %s，按新评级算 %d'
                       % (name, prev_grade or '?', grade, mapped))
-        entries.append((name, score, grade, note, manual))
+        entries.append((name, score, grade, note, manual, rid, desc))
 
     gone = sorted(set(old) - set(rows))
     added = sorted(set(rows) - set(old))
 
     changed = []
-    for name, score, grade, note, manual in entries:
+    for name, score, grade, note, manual, rid, desc in entries:
         prev = old.get(name)
         if prev is not None and prev[0] != score:
             changed.append((name, prev, score, grade))
@@ -202,15 +287,21 @@ def main():
             return 4
 
     new_block = build_block(entries)
-    if new_block == old_block:
+    new_mid_block = build_mid_block(entries)
+    old_mid = common.read_text(LUA_MID) if os.path.exists(LUA_MID) else ''
+    mid_changed = new_mid_block != old_mid
+    if new_block == old_block and not mid_changed:
         print('\n表内容没有变化，不用写。')
         return 0
+    if mid_changed:
+        ids = len([1 for _n, _s, _g, _no, _m, rid, _d in entries if rid and rid > 0])
+        print('\n遗物 ID 映射：%d 条（%s）' % (ids, common.rel(LUA_MID)))
 
     if not args.write:
         if not args.ask:
             print('\n（预览模式，没写文件。加 --write 才会写入并合成 dist/logic.lua）')
             return 0
-        if not common.ask('\n确认写入 RELIC_TABLE 并合成 dist/logic.lua？[y/N] '):
+        if not common.ask('\n确认写入 RELIC_TABLE / RELIC_SCORE_BY_MID 并合成 dist/logic.lua？[y/N] '):
             print('已取消，没有写任何文件。')
             return 0
 
@@ -219,6 +310,9 @@ def main():
     out = src[:src.index(old_block)] + new_block + src[src.index(old_block) + len(old_block):]
     common.write_text(out, LUA_SRC)
     print('\n已写入 ' + common.rel(LUA_SRC))
+    if mid_changed:
+        common.write_text(new_mid_block, LUA_MID)
+        print('已写入 ' + common.rel(LUA_MID))
     return common.sync_dist(args.no_sync)
 
 

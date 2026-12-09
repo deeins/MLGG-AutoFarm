@@ -236,6 +236,9 @@ namespace MLGG.AutoFarm
                 return t;
             });
             s.Globals["block_rules"] = (Action<bool>)(v => _r.RulesBlocked = v);
+            // 排障：当前文本适配表；canon 可手动看某个词会被归一成什么
+            s.Globals["textmap"] = (Func<string>)(() => TextMap.ActiveProfile + " [" + TextMap.Resolved + "]");
+            s.Globals["canon"] = (Func<string, string>)(t => TextMap.Canon(t));
 
             // ---------------- 通用读取（迷宫决策用） ----------------
             s.Globals["clock"] = (Func<double>)(() => _r.Clock());
@@ -302,6 +305,7 @@ namespace MLGG.AutoFarm
             s.Globals["formation_support_cards"] = (Func<string>)(() => FormationAssist.FormationSupportCards());
             s.Globals["formation_support_cards_detail"] = (Func<string>)(() => FormationAssist.FormationSupportCardsDetail());
             s.Globals["available_dump"] = (Func<string>)(() => FormationAssist.DumpAvailableCharacters());
+            s.Globals["relic_cards_dump"] = (Func<string>)(() => _r.RelicCardsDump());
             s.Globals["area_step"] = (Func<int, string>)((dir) => FormationAssist.AreaStep(dir));
             s.Globals["auto_pause"] = (Action<string>)((reason) =>
             {

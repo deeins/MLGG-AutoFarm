@@ -1,7 +1,7 @@
 -- ============================================================
 -- 自动生成：请勿直接编辑这个文件（dist/logic.lua）
 -- 源文件：bot/scripts/  合成顺序：build_order.txt
--- 生成时间：2026-12-08 19:36:46
+-- 生成时间：2026-12-09 21:58:29
 -- ============================================================
 
 -- ===== shared/00_boot.lua =====
@@ -1657,7 +1657,7 @@ end
 -- 四、异常分支：迷宫没打完就结算了（打不过/撤退）→ 提醒用户，但照常购买
 -- ============================================================
 
-local SETTLE_BAD = { "失败", "撤退", "中断", "未达成", "未能", "放弃", "败北" }
+local SETTLE_BAD = { "失败", "敗北", "撤退", "中断", "未达成", "未能", "放弃", "败北" }
 
 function on_screen(name)
     if name ~= "迷宫结算" then return end
@@ -1856,6 +1856,7 @@ local S = {
     depth = 0,          -- 当前第几格
     max_depth = 0,      -- 这次迷宫总共几格
     relics = {},        -- 自己选过的遗物名
+    relic_mids = {},    -- 自己选过的遗物 masterId（名字随版本变，ID 不变）
     last_screen = "",
     relic_picks = {},
     area_runs = {},         -- 每区域总局数（本次会话）
@@ -2566,6 +2567,379 @@ HELPER_SCORE_CFG = {
     attr = { Cute = 20, Smart = 10, Shy = -10, Aggressive = 0, Comical = 5, Clever = 0 },   -- 属性
 }
 
+-- ===== maze/46_relic_mid.lua =====
+-- >>> RELIC_SCORE_BY_MID
+-- 由 bot/tools/scoring/relic_apply.py 从 relics.xlsx 的 ID 列生成，别手改。
+-- 遗物名会随版本/汉化变化，评分和标签都按 MazeRelicMaster.Id 走。
+RELIC_SCORE_BY_MID = {
+    [1001] = 25,
+    [1002] = 5,
+    [1003] = 25,
+    [1004] = 25,
+    [1005] = 50,
+    [1006] = 80,
+    [1007] = 25,
+    [1008] = 50,
+    [1009] = 10,
+    [1010] = 50,
+    [1011] = 10,
+    [1012] = 5,
+    [1013] = 50,
+    [1014] = 50,
+    [1015] = 50,
+    [1016] = 50,
+    [1017] = 100,
+    [1018] = 80,
+    [1019] = 50,
+    [1020] = 10,
+    [1021] = 10,
+    [1022] = 25,
+    [1023] = 25,
+    [1024] = 80,
+    [1025] = 50,
+    [1026] = 50,
+    [1027] = 10,
+    [1028] = 120,
+    [1029] = 50,
+    [1030] = 80,
+    [1031] = 50,
+    [1032] = 80,
+    [1033] = 50,
+    [1034] = 25,
+    [1035] = 25,
+    [1036] = 5,
+    [1037] = 5,
+    [1038] = 5,
+    [1039] = 5,
+    [1040] = 25,
+    [1041] = 5,
+    [1042] = 25,
+    [1043] = 10,
+    [1044] = 25,
+    [1045] = 25,
+    [1046] = 25,
+    [1047] = 10,
+    [1048] = 10,
+    [1049] = 25,
+    [1050] = 25,
+    [1051] = 25,
+    [1052] = 25,
+    [1053] = 50,
+    [1055] = 25,
+    [1056] = 10,
+    [1057] = 10,
+    [1058] = 10,
+    [1059] = 10,
+    [1060] = 10,
+    [1061] = 10,
+    [1062] = 50,
+    [1063] = 50,
+    [1065] = 25,
+    [1067] = 10,
+    [1068] = 5,
+    [1069] = 50,
+    [2001] = 50,
+    [2002] = 25,
+    [2003] = 120,
+    [2004] = 25,
+    [2005] = 5,
+    [2006] = 5,
+    [2007] = 50,
+    [2008] = 10,
+    [2009] = 80,
+    [2010] = 120,
+    [2011] = 10,
+    [2012] = 25,
+    [2013] = 80,
+    [2014] = 80,
+    [2015] = 5,
+    [2016] = 50,
+    [2017] = 50,
+    [2018] = 50,
+    [2019] = 50,
+    [2020] = 50,
+    [2021] = 50,
+    [2022] = 50,
+    [2023] = 50,
+    [2024] = 50,
+    [2025] = 80,
+    [2026] = 50,
+    [2027] = 80,
+    [2028] = 50,
+    [2029] = 50,
+    [2030] = 10,
+    [2031] = 10,
+    [2032] = 80,
+    [2033] = 50,
+    [2034] = 25,
+    [2035] = 80,
+    [2036] = 50,
+    [2037] = 25,
+    [2038] = 25,
+    [2039] = 10,
+    [2040] = 5,
+    [2041] = 25,
+    [2042] = 50,
+    [2043] = 25,
+    [2044] = 25,
+    [2045] = 50,
+    [3001] = 25,
+    [3002] = 50,
+    [3003] = 25,
+    [3004] = 50,
+    [3005] = 50,
+    [3006] = 5,
+    [3007] = 80,
+    [3008] = 50,
+    [3009] = 25,
+    [3010] = 10,
+    [3011] = 25,
+    [3012] = 90,
+    [3013] = 95,
+    [3014] = 25,
+    [3015] = 50,
+    [3016] = 50,
+    [3017] = 25,
+    [3018] = 25,
+    [3019] = 25,
+    [3020] = 80,
+    [3021] = 50,
+    [3022] = 50,
+    [3023] = 5,
+    [3024] = 25,
+    [3025] = 50,
+    [3026] = 80,
+    [3027] = 50,
+    [3028] = 25,
+    [3029] = 5,
+    [3030] = 120,
+    [3031] = 50,
+    [3032] = 5,
+    [3033] = 25,
+    [3034] = 5,
+    [3035] = 10,
+    [3036] = 25,
+    [3037] = 25,
+    [3038] = 10,
+    [3039] = 80,
+    [3040] = 120,
+    [3041] = 5,
+    [3042] = 50,
+    [4001] = 50,
+    [4002] = 25,
+    [4003] = 80,
+    [4004] = 80,
+    [4005] = 50,
+    [5001] = 25,
+    [5002] = 25,
+    [5003] = 25,
+    [5004] = 25,
+    [5005] = 25,
+    [5006] = 50,
+    [7010] = 5,
+    [7023] = 5,
+    [7024] = 5,
+    [7025] = 5,
+    [7026] = 5,
+    [7027] = 5,
+    [8000] = 25,
+    [8001] = 25,
+    [8002] = 25,
+    [8003] = 25,
+    [8004] = 25,
+    [8005] = 25,
+    [8006] = 25,
+    [8007] = 25,
+    [8008] = 25,
+    [8009] = 5,
+    [8010] = 5,
+    [8011] = 5,
+    [8012] = 10,
+    [8013] = 10,
+    [8015] = 25,
+    [9000] = 5,
+    [9001] = 50,
+    [9002] = 10,
+    [9003] = 5,
+    [9006] = 50,
+    [9007] = 10,
+    [9008] = 5,
+    [9009] = 50,
+    [9010] = 25,
+    [9012] = 50,
+    [9015] = 25,
+    [9017] = 5,
+    [9018] = 80,
+    [9019] = 80,
+    [9022] = 10,
+}
+
+RELIC_TAGS_BY_MID = {
+    [1001] = { heal = true },
+    [1002] = { heal = true },
+    [1003] = { attack = true },
+    [1004] = { attack = true },
+    [1005] = { attack = true },
+    [1006] = { attack = true },
+    [1007] = { heal = true },
+    [1009] = { heal = true },
+    [1010] = { speed = true, attack = true },
+    [1011] = { heal = true },
+    [1013] = { economy = true },
+    [1014] = { defense = true, speed = true },
+    [1015] = { defense = true, attack = true },
+    [1016] = { speed = true },
+    [1017] = { heal = true },
+    [1018] = { attack = true },
+    [1019] = { attack = true },
+    [1020] = { heal = true },
+    [1022] = { attack = true },
+    [1023] = { defense = true, speed = true, attack = true },
+    [1025] = { heal = true },
+    [1026] = { attack = true },
+    [1027] = { heal = true, defense = true },
+    [1028] = { economy = true },
+    [1029] = { attack = true },
+    [1031] = { defense = true },
+    [1032] = { heal = true },
+    [1033] = { defense = true, attack = true },
+    [1034] = { heal = true },
+    [1036] = { defense = true },
+    [1037] = { defense = true, attack = true },
+    [1038] = { defense = true },
+    [1039] = { defense = true, speed = true },
+    [1040] = { defense = true, speed = true, attack = true },
+    [1041] = { heal = true, defense = true, attack = true },
+    [1042] = { defense = true, attack = true },
+    [1043] = { defense = true, attack = true },
+    [1044] = { defense = true, speed = true, attack = true },
+    [1045] = { heal = true, speed = true },
+    [1046] = { speed = true, attack = true },
+    [1047] = { defense = true, speed = true },
+    [1048] = { speed = true },
+    [1049] = { speed = true, attack = true },
+    [1050] = { speed = true, attack = true },
+    [1051] = { heal = true, speed = true },
+    [1052] = { defense = true },
+    [1053] = { heal = true, defense = true, speed = true },
+    [1055] = { defense = true, attack = true },
+    [1056] = { defense = true },
+    [1057] = { defense = true },
+    [1058] = { defense = true },
+    [1059] = { defense = true },
+    [1060] = { defense = true },
+    [1061] = { defense = true },
+    [1062] = { attack = true },
+    [1063] = { defense = true, speed = true },
+    [1067] = { defense = true, attack = true },
+    [2001] = { defense = true },
+    [2002] = { defense = true, attack = true },
+    [2003] = { attack = true },
+    [2004] = { attack = true },
+    [2005] = { defense = true },
+    [2006] = { defense = true },
+    [2007] = { defense = true, attack = true },
+    [2008] = { defense = true, attack = true },
+    [2009] = { defense = true, attack = true },
+    [2011] = { attack = true },
+    [2012] = { heal = true },
+    [2015] = { economy = true },
+    [2016] = { attack = true },
+    [2017] = { attack = true },
+    [2018] = { attack = true },
+    [2019] = { attack = true },
+    [2020] = { attack = true },
+    [2021] = { attack = true },
+    [2022] = { attack = true },
+    [2023] = { attack = true },
+    [2024] = { attack = true },
+    [2025] = { attack = true },
+    [2029] = { heal = true },
+    [2030] = { speed = true },
+    [2031] = { heal = true },
+    [2032] = { heal = true, defense = true },
+    [2033] = { defense = true, attack = true },
+    [2034] = { defense = true, attack = true },
+    [2035] = { defense = true, growth = true, economy = true },
+    [2036] = { defense = true, speed = true },
+    [2037] = { heal = true, defense = true, growth = true },
+    [2039] = { speed = true },
+    [2040] = { defense = true, growth = true, economy = true },
+    [2041] = { speed = true },
+    [2042] = { heal = true, speed = true, attack = true },
+    [2044] = { defense = true, speed = true },
+    [3002] = { heal = true, defense = true, attack = true },
+    [3003] = { speed = true, attack = true },
+    [3004] = { attack = true },
+    [3006] = { heal = true },
+    [3007] = { economy = true },
+    [3008] = { speed = true },
+    [3009] = { defense = true, attack = true },
+    [3010] = { defense = true },
+    [3011] = { attack = true },
+    [3012] = { defense = true, speed = true, attack = true },
+    [3014] = { defense = true, attack = true },
+    [3017] = { heal = true, defense = true },
+    [3019] = { heal = true, speed = true },
+    [3021] = { speed = true, attack = true },
+    [3022] = { attack = true },
+    [3023] = { speed = true },
+    [3024] = { speed = true },
+    [3026] = { defense = true, attack = true },
+    [3027] = { heal = true, defense = true },
+    [3028] = { heal = true, speed = true },
+    [3029] = { heal = true, attack = true },
+    [3030] = { economy = true },
+    [3031] = { defense = true },
+    [3033] = { attack = true },
+    [3034] = { speed = true },
+    [3035] = { heal = true, defense = true },
+    [3036] = { heal = true, defense = true },
+    [3037] = { speed = true },
+    [3038] = { defense = true },
+    [3039] = { economy = true },
+    [3040] = { economy = true },
+    [3041] = { defense = true, speed = true },
+    [3042] = { defense = true },
+    [4002] = { heal = true },
+    [4004] = { defense = true, attack = true },
+    [5001] = { attack = true },
+    [5002] = { attack = true },
+    [5003] = { speed = true },
+    [5004] = { speed = true },
+    [5005] = { speed = true },
+    [8000] = { attack = true },
+    [8001] = { attack = true },
+    [8002] = { attack = true },
+    [8003] = { attack = true },
+    [8004] = { attack = true },
+    [8005] = { attack = true },
+    [8006] = { attack = true },
+    [8007] = { attack = true },
+    [8008] = { attack = true },
+    [8009] = { defense = true, attack = true },
+    [8010] = { heal = true },
+    [8011] = { speed = true, attack = true },
+    [8012] = { attack = true },
+    [8013] = { defense = true, speed = true },
+    [8015] = { defense = true, speed = true },
+    [9000] = { speed = true },
+    [9001] = { defense = true },
+    [9002] = { heal = true },
+    [9003] = { speed = true, attack = true },
+    [9006] = { defense = true, speed = true, attack = true },
+    [9007] = { defense = true },
+    [9008] = { heal = true, defense = true },
+    [9009] = { defense = true },
+    [9010] = { defense = true },
+    [9012] = { attack = true },
+    [9015] = { defense = true, attack = true },
+    [9017] = { speed = true },
+    [9019] = { defense = true, attack = true },
+    [9022] = { defense = true, attack = true },
+}
+-- <<< RELIC_SCORE_BY_MID
+
 -- ===== maze/50_decision.lua =====
 local function read_team()
     local hp, ex = {}, {}
@@ -2843,16 +3217,20 @@ end
 -- 遗物类别：按名字+描述识别，用于「阶段性优先级」加权
 -- 用户的策略：前期优先回复 + 防暴毙，顺带找攻击/速度；后期才堆输出
 local RELIC_TAGS = {
-    { tag = "revive",  kw = { "复活", "苏生", "复生", "不屈", "免死", "再起" } },
-    { tag = "heal",    kw = { "恢复", "回复", "治疗", "治愈", "完全恢复", "最大HP" } },
-    { tag = "defense", kw = { "护盾", "减伤", "受到伤害", "防御", "装甲", "降低" } },
-    { tag = "speed",   kw = { "速度", "行动" } },
-    { tag = "attack",  kw = { "攻击力", "暴击", "技能威力", "威力", "增幅", "伤害" } },
-    { tag = "growth",  kw = { "成长", "每场战斗", "每次战斗", "战斗后", "累积", "层数" } },
-    { tag = "economy", kw = { "龙宫矿", "报酬", "掉落" } },
+    { tag = "revive",  kw = { "复活", "苏生", "复生", "不屈", "免死", "再起", "復活", "蘇生" } },
+    { tag = "heal",    kw = { "恢复", "回复", "治疗", "治愈", "完全恢复", "最大HP", "回復", "治癒" } },
+    { tag = "defense", kw = { "护盾", "减伤", "受到伤害", "防御", "装甲", "降低", "シールド", "軽減", "被ダメージ" } },
+    { tag = "speed",   kw = { "速度", "行动", "行動" } },
+    { tag = "attack",  kw = { "攻击力", "暴击", "技能威力", "威力", "增幅", "伤害", "攻撃力", "会心", "ダメージ" } },
+    { tag = "growth",  kw = { "成长", "每场战斗", "每次战斗", "战斗后", "累积", "层数", "成長", "戦闘後", "蓄積", "スタック" } },
+    { tag = "economy", kw = { "龙宫矿", "报酬", "掉落", "龍宮鉱", "報酬", "ドロップ" } },
 }
 
 local function relic_tags(card)
+    -- 有 masterId 时直接用生成表（官方中文描述算出的标签），不受当前版本名字/描述翻译影响
+    if card.mid and RELIC_TAGS_BY_MID and RELIC_TAGS_BY_MID[card.mid] then
+        return RELIC_TAGS_BY_MID[card.mid]
+    end
     local text = tostring(card.name or "") .. " " .. tostring(card.detail or "")
     local out = {}
     for _, r in ipairs(RELIC_TAGS) do
@@ -2886,6 +3264,37 @@ local function owns_count(kws)
         end
     end
     return n
+end
+
+-- 按 masterId 判断是否已经拿过某类遗物（名字随版本/汉化变，ID 不变）
+local function owns_mid(mid)
+    if not mid or mid <= 0 then return false end
+    for _, m in ipairs(S.relic_mids or {}) do
+        if m == mid then return true end
+    end
+    return false
+end
+
+local function relic_has_tag(mid, tag)
+    local t = RELIC_TAGS_BY_MID and RELIC_TAGS_BY_MID[mid]
+    return t ~= nil and t[tag] == true
+end
+
+local function owns_revive()
+    for _, mid in ipairs(S.relic_mids or {}) do
+        if relic_has_tag(mid, "revive") then return true end
+    end
+    -- 旧 DLL / ID 拿不到时退回名字关键词（官方中文仍然有效）
+    return owns_any({ "复活", "苏生", "复生", "复苏", "不屈", "復活", "蘇生", "再起" })
+end
+
+local function owns_revive_count()
+    local n = 0
+    for _, mid in ipairs(S.relic_mids or {}) do
+        if relic_has_tag(mid, "revive") then n = n + 1 end
+    end
+    if n > 0 then return n end
+    return owns_count({ "复活", "苏生", "复生", "复苏", "不屈", "復活", "蘇生", "再起" })
 end
 
 -- 地图层的 Boss 是 5/10/15；但 ProgressText 的分子是 3/8/13（比地图层少 2）
@@ -2931,9 +3340,16 @@ local function score_relic(card, context)
     local hard_area = MAZE.help_hard_area or 100
     local hits = {}
 
-    -- 基础分：优先用人工评级表，没有就按类别给基础分
+    -- 基础分：优先用人工评级表；日文/汉化版名字会变，所以有 masterId 时按 ID 查
     local base
     local rated = card.name and RELIC_TABLE[card.name]
+    if not rated and card.mid and RELIC_SCORE_BY_MID then
+        local s = RELIC_SCORE_BY_MID[card.mid]
+        if s then
+            rated = { score = s }
+            hits[#hits + 1] = "按ID"
+        end
+    end
     if rated then
         base = rated.score or 0
     else
@@ -2980,7 +3396,7 @@ local function score_relic(card, context)
     end
 
     -- 还没有复活/防暴毙，且过了前期：补一张保险
-    if tags.revive and phase ~= "early" and not owns_any({ "复活", "苏生", "复生", "复苏", "不屈" }) then
+    if tags.revive and phase ~= "early" and not owns_revive() then
         mult = mult * RELIC_MULT.missing_revive
         hits[#hits + 1] = "缺保险"
     end
@@ -3001,7 +3417,7 @@ local function score_relic(card, context)
 
     -- Boss 窗口：复活和回满更值钱
     if boss_soon() then
-        if tags.revive and owns_count({ "复活", "苏生", "复生", "复苏", "不屈" }) < 1 then
+        if tags.revive and owns_revive_count() < 1 then
             mult = mult * RELIC_MULT.boss_revive
             hits[#hits + 1] = "Boss前缺复活"
         elseif tags.heal then
@@ -3051,6 +3467,41 @@ local function read_relic_cards()
         end
     end
 
+    -- 新版 DLL：直接从 RelicCardComponent 读 masterId（名字随版本/汉化变，ID 不变）。
+    -- 没有这个 API 时完全退回上面的文本扫描。
+    if relic_cards_dump then
+        local ok, txt = pcall(relic_cards_dump)
+        if ok and type(txt) == "string" then
+            local dumped = {}
+            for line in txt:gmatch("[^\r\n]+") do
+                local f = {}
+                for seg in (line .. "\t"):gmatch("(.-)\t") do f[#f + 1] = seg end
+                if #f >= 3 then
+                    local path = f[6] or ""
+                    local opt = tonumber(f[1])
+                    local slot = (path ~= "" and slot_of(path)) or (opt and opt + 1) or nil
+                    if slot then
+                        dumped[slot] = {
+                            slot = slot,
+                            mid = tonumber(f[2]) or 0,
+                            name = strip_tags(f[4] or ""),
+                            detail = strip_tags(f[5] or ""),
+                            btn = path ~= "" and path or nil,
+                        }
+                    end
+                end
+            end
+            for slot, d in pairs(dumped) do
+                local c = cards[slot] or { slot = slot }
+                if (c.name or "") == "" then c.name = d.name end
+                if (c.detail or "") == "" then c.detail = d.detail end
+                c.mid = d.mid
+                c.btn = c.btn or d.btn
+                cards[slot] = c
+            end
+        end
+    end
+
     local list = {}
     for i = 1, 3 do if cards[i] and cards[i].name and cards[i].name ~= "" then list[#list + 1] = cards[i] end end
     return list
@@ -3062,7 +3513,8 @@ local function choose_relic(cards, used)
     for _, c in ipairs(cards) do
         if not used[c.slot] then
             local sc, hits = score_relic(c, "relic")
-            report[#report + 1] = string.format("%d:%s=%.0f[%s]", c.slot, c.name, sc, table.concat(hits, "/"))
+            report[#report + 1] = string.format("%d:%s(mid=%s)=%.0f[%s]",
+                c.slot, c.name, tostring(c.mid or 0), sc, table.concat(hits, "/"))
             if sc > best_score then best, best_score = c, sc end
         end
     end
@@ -3175,23 +3627,20 @@ local function choose_route(cards)
                 local early = S.depth < MAZE.boss_progress_mod
                 local hard = area >= MAZE.risk_early_avoid_area or history_bad
                 local strong = ahp >= MAZE.risk_early_hp and mhp >= MAZE.risk_early_min_hp
-                    and owns_any({ "复活", "苏生", "不屈", "精英增幅", "欧米伽之门" })
+                    and (owns_revive() or owns_mid(2001) or owns_mid(2003) or owns_mid(2004))
                 if early and hard and not strong then
                     sc = sc - MAZE.risk_early_penalty
                 end
                 -- 有复活类遗物时，风险战的安全边际更高
-                for _, r in ipairs(S.relics) do
-                    if r:find("复活", 1, true) or r:find("苏生", 1, true) or r:find("不屈", 1, true) then
-                        sc = sc + MAZE.risky_revive_bonus
-                        break
-                    end
+                if owns_revive() then
+                    sc = sc + MAZE.risky_revive_bonus
                 end
                 -- 风险战协同遗物：欧米伽之门（敌方 HP -25%）、黄金像（出撃给矿）
-                if owns_any({ "欧米伽之门", "黄金像" }) then
+                if owns_mid(2001) or owns_mid(3011) or owns_mid(3023) or owns_mid(3030) then
                     sc = sc + MAZE.risky_synergy_bonus
                 end
                 -- 精英增幅：选择风险战斗可获得额外遗物，滚雪球
-                if owns_any({ "精英增幅" }) then
+                if owns_mid(2003) or owns_mid(2004) then
                     sc = sc + MAZE.risky_elite_bonus
                 end
             elseif c.kind == "REST" then
@@ -3318,6 +3767,8 @@ local function handle_relic()
         end
         if screen() ~= "选遗物" then
             S.relics[#S.relics + 1] = pick.name
+            S.relic_mids = S.relic_mids or {}
+            S.relic_mids[#S.relic_mids + 1] = tonumber(pick.mid) or 0
             relic_used = {}
             relic_try = 0
             relic_since = nil
@@ -3467,8 +3918,10 @@ local function event_options()
     return out
 end
 
-local EVENT_PREFER = { "遗物", "宝物", "宝箱", "龙宫矿", "强化", "获得", "报酬", "攻击力", "技能" }
-local EVENT_AVOID = { "休息", "休整", "睡眠", "离开", "放弃", "撤退" }
+local EVENT_PREFER = { "遗物", "宝物", "宝箱", "龙宫矿", "强化", "获得", "报酬", "攻击力", "技能",
+                       "遺物", "レリック", "寶物", "龍宮鉱", "強化", "獲得", "報酬", "攻撃力", "スキル" }
+local EVENT_AVOID = { "休息", "休整", "睡眠", "离开", "放弃", "撤退",
+                      "休憩", "離脱", "諦め", "撤退" }
 
 local function score_event_option(opt)
     local label = opt.label or ""

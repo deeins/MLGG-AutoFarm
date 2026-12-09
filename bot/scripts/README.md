@@ -31,6 +31,7 @@ scripts/
 │  ├─ 30_on_screen.lua    # on_screen("迷宫结算") 失败提醒
 │  ├─ 40_config.lua       # MAZE 调参表 + S 运行时状态 + maze_cfg()（路线参数会被导入脚本就地改数值）
 │  ├─ 45_helper_meta.lua  # 角色评分表 HELPER_META + HELPER_SCORE_CFG（自动生成，勿手改）
+│  ├─ 46_relic_mid.lua    # 遗物 masterId→分数/标签表（自动生成；按 ID 评分，名字翻译不影响）
 │  ├─ 50_decision.lua     # 队伍读取、遗物/路线评分、事件、handle_*（RELIC_TABLE 是生成块）
 │  ├─ 60_scout.lua        # 关卡准备战力侦察、结算侦察
 │  ├─ 70_shop_floor.lua   # 迷宫内商店（龙宫矿买遗物）
@@ -79,6 +80,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File bot\tools\sync_scripts.ps1 -
   前面的不能用后面的。新增/移动模块后如果运行时报 `attempt to call a nil value`，
   先检查是不是被引用方排在了引用方后面。
 - **有些内容不是手写的**：`maze/45_helper_meta.lua` 整文件由 `bot/tools/scoring/char_apply.py` 生成；
+  `maze/46_relic_mid.lua` 由 `relic_apply.py` 从 `relics.xlsx` 的 ID 列生成（按 masterId 评分，名字随版本变也不影响）；
   `50_decision.lua` 里的 `RELIC_TABLE` 标记块由 `relic_apply.py` 生成；`40_config.lua` 的路线参数由
   `route_apply.py` 就地改数值。改这些请改 `bot/data/scoring/*.xlsx`，说明见
   [docs/75-SCORING-TABLES.md](../docs/75-SCORING-TABLES.md)。

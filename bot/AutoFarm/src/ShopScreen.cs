@@ -28,7 +28,7 @@ namespace MLGG.AutoFarm
     {
         static readonly Regex LvRe = new Regex(@"Lv\.?\s*(\d+)\s*/\s*(\d+)", RegexOptions.IgnoreCase);
         static readonly Regex NumRe = new Regex(@"^-?[\d,]+$");
-        static readonly Regex HoldRe = new Regex(@"持有数\s*([\d,]+)");
+        static readonly Regex HoldRe = new Regex(@"(?:持有数|所持数|拥有数量|持有数量)\s*([\d,]+)");
 
         public static string StripTags(string s)
         {
@@ -92,7 +92,7 @@ namespace MLGG.AutoFarm
             foreach (var t in snap.Texts)
             {
                 if (!TryRowIndex(t.Path, variant, out int idx, out var prefix)) continue;
-                var s = StripTags(t.Text);
+                var s = TextMap.Canon(StripTags(t.Text));
                 if (s.Length == 0) continue;
                 var row = Get(idx, prefix);
 
@@ -117,7 +117,8 @@ namespace MLGG.AutoFarm
                     row.Held = ParseInt(hm.Groups[1].Value);
                     continue;
                 }
-                if (s == "NEXT" || s.StartsWith("强化") || s.StartsWith("购买")) continue;
+                if (s == "NEXT" || s.StartsWith("强化") || s.StartsWith("強化") ||
+                    s.StartsWith("购买") || s.StartsWith("購入")) continue;
                 if (NumRe.IsMatch(s)) continue;
 
                 // 商品名只认 .../Container/Name 节点；
@@ -164,8 +165,16 @@ namespace MLGG.AutoFarm
             string raw = "";
             foreach (var t in snap.Texts)
             {
-                var s = StripTags(t.Text);
-                if (s.IndexOf("今日购买次数", StringComparison.Ordinal) < 0) continue;
+                var s = TextMap.Canon(StripTags(t.Text));
+                // 只认「今日购买次数:0/20」这类行；页面上还有「购买次数上限明细」
+                // 之类说明文字，不能用宽泛的「购买次数」去匹配。
+                if (s.IndexOf("今日购买次数", StringComparison.Ordinal) < 0 &&
+                    s.IndexOf("今天购买次数", StringComparison.Ordinal) < 0 &&
+                    s.IndexOf("本日购买次数", StringComparison.Ordinal) < 0 &&
+                    s.IndexOf("本日の購入回数", StringComparison.Ordinal) < 0 &&
+                    s.IndexOf("購入回数:", StringComparison.Ordinal) < 0 &&
+                    s.IndexOf("購入回数：", StringComparison.Ordinal) < 0) continue;
+                if (s.IndexOf("上限", StringComparison.Ordinal) >= 0) continue;   // 上限说明行不是本次剩余
                 raw = s;
                 var m = Regex.Match(s, @"(\d+)\s*/\s*(\d+)");
                 if (!m.Success) continue;

@@ -463,6 +463,35 @@ void MainWindow::buildUi()
     // 状态文字占据剩余宽度（窗口变窄时按实际宽度省略）
     bl->addWidget(m_lbScreen, 1);
 
+    // 文本适配表：官方中文 / 日文原版 / 第三方汉化。auto 会同时套用所有表。
+    auto *textLb = new QLabel(QStringLiteral("文本"), bottom);
+    textLb->setObjectName("BottomLabel");
+    bl->addWidget(textLb);
+    auto *cmbText = new QComboBox(bottom);
+    cmbText->setObjectName("TextProfile");
+    cmbText->setFixedWidth(124);
+    cmbText->setToolTip(QStringLiteral(
+        "当前游戏的文字版本。auto 会同时识别所有版本，通常不用改；\n"
+        "如果两个版本混着装、出现误匹配，再强制选一套。"));
+    cmbText->addItem(QStringLiteral("自动（推荐）"), QStringLiteral("auto"));
+    cmbText->addItem(QStringLiteral("官方中文"), QStringLiteral("official-cn"));
+    cmbText->addItem(QStringLiteral("日文原版"), QStringLiteral("jp"));
+    cmbText->addItem(QStringLiteral("其它汉化"), QStringLiteral("fan-cn"));
+    cmbText->addItem(QStringLiteral("自定义"), QStringLiteral("custom"));
+    int textIdx = cmbText->findData(m_cfg.textProfile);
+    if (textIdx < 0)
+    {
+        textIdx = 0;
+        m_cfg.textProfile = QStringLiteral("auto");
+    }
+    cmbText->setCurrentIndex(textIdx);
+    connect(cmbText, QOverload<int>::of(&QComboBox::currentIndexChanged), this,
+            [this, cmbText](int) {
+                m_cfg.textProfile = cmbText->currentData().toString();
+                saveConfig();
+            });
+    bl->addWidget(cmbText);
+
     m_btnRun = new QPushButton(QStringLiteral("开始"), bottom);
     m_btnRun->setObjectName("Primary");
     m_btnRun->setFixedSize(96, 30);

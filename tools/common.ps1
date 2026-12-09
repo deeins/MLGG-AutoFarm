@@ -36,8 +36,8 @@ function Get-RepoRoot {
 function Test-GameDir {
     param([string]$Path)
     if (-not $Path) { return $false }
-    return (Test-Path (Join-Path $Path 'muv_luv_girlsgarden_cl_Data')) -or
-           (Test-Path (Join-Path $Path 'BepInEx\core\BepInEx.Core.dll'))
+    $hasData = [bool](Get-ChildItem -LiteralPath $Path -Directory -Filter 'muv_luv_girlsgarden*_Data' -ErrorAction SilentlyContinue)
+    return $hasData -or (Test-Path (Join-Path $Path 'BepInEx\core\BepInEx.Core.dll'))
 }
 
 function Get-SteamLibraries {
@@ -91,7 +91,7 @@ function Resolve-GameDir {
             $common = Join-Path $lib 'steamapps\common'
             if (-not (Test-Path -LiteralPath $common)) { continue }
             foreach ($dir in (Get-ChildItem -LiteralPath $common -Directory -ErrorAction SilentlyContinue)) {
-                if (Test-Path (Join-Path $dir.FullName 'muv_luv_girlsgarden_cl_Data')) { return $dir.FullName }
+                if (Test-GameDir $dir.FullName) { return $dir.FullName }
             }
         }
     }
@@ -181,11 +181,15 @@ function Test-SourcePath {
     $r = $RelPath.Replace('/', '\')
     if ($r -match '(^|\\)(\.tmp|\.nuget|\.dotnet_home|bin|obj|__pycache__)(\\|$)') { return $false }
     if ($r -match '\.pyc$') { return $false }
-    if ($r -match '^bot\\stage2(\\|$)' -or $r -match '^bot\\logs(\\|$)') { return $false }
+    if ($r -match '^bot\\stage2[^\\]*(\\|$)' -or $r -match '^bot\\logs(\\|$)') { return $false }
     if ($r -match '^ui\\QtConfigurator\\build[^\\]*\\') { return $false }   # 目录，不能误伤 build.bat
     if ($r -match '^dist(\\|$)' -or $r -match '^third_party\\bepinex(\\|$)') { return $false }
     if ($r -eq '_dsh_list.txt') { return $false }
     if ($r -match '^bot\\dist(\\|$)') {
+        if ($r -match '^bot\\dist\\textmap\\') {
+            # 文本适配表是发布内容；运行期生成的 textmap_miss.txt 不进仓库
+            return ($r -match '\.(json|md)$' -and $r -notmatch '\\textmap_miss\.txt$')
+        }
         return ($r -match '^bot\\dist\\(MLGG\.AutoFarm\.dll|MoonSharp\.Interpreter\.dll|logic\.lua|rules\.txt|config\.json)$')
     }
     if ($r -match '^research(\\|$)') {

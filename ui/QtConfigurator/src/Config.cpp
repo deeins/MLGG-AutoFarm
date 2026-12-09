@@ -104,6 +104,9 @@ AppConfig ConfigStore::load(const QString &path)
     AppConfig cfg;
     cfg.version = root["version"].toInt(2);
     cfg.activeDungeon = root["activeDungeon"].toString();
+    cfg.textProfile = root["textProfile"].toString(QStringLiteral("auto"));
+    if (cfg.textProfile.isEmpty())
+        cfg.textProfile = QStringLiteral("auto");
 
     for (const auto &v : root["dungeons"].toArray())
     {
@@ -164,6 +167,7 @@ void ConfigStore::save(const QString &path, const AppConfig &cfg)
     QJsonObject root;
     root["version"] = cfg.version;
     root["activeDungeon"] = cfg.activeDungeon;
+    root["textProfile"] = cfg.textProfile.isEmpty() ? QStringLiteral("auto") : cfg.textProfile;
 
     QJsonArray dungeons;
     for (const auto &d : cfg.dungeons)

@@ -274,16 +274,20 @@ end
 -- 遗物类别：按名字+描述识别，用于「阶段性优先级」加权
 -- 用户的策略：前期优先回复 + 防暴毙，顺带找攻击/速度；后期才堆输出
 local RELIC_TAGS = {
-    { tag = "revive",  kw = { "复活", "苏生", "复生", "不屈", "免死", "再起" } },
-    { tag = "heal",    kw = { "恢复", "回复", "治疗", "治愈", "完全恢复", "最大HP" } },
-    { tag = "defense", kw = { "护盾", "减伤", "受到伤害", "防御", "装甲", "降低" } },
-    { tag = "speed",   kw = { "速度", "行动" } },
-    { tag = "attack",  kw = { "攻击力", "暴击", "技能威力", "威力", "增幅", "伤害" } },
-    { tag = "growth",  kw = { "成长", "每场战斗", "每次战斗", "战斗后", "累积", "层数" } },
-    { tag = "economy", kw = { "龙宫矿", "报酬", "掉落" } },
+    { tag = "revive",  kw = { "复活", "苏生", "复生", "不屈", "免死", "再起", "復活", "蘇生" } },
+    { tag = "heal",    kw = { "恢复", "回复", "治疗", "治愈", "完全恢复", "最大HP", "回復", "治癒" } },
+    { tag = "defense", kw = { "护盾", "减伤", "受到伤害", "防御", "装甲", "降低", "シールド", "軽減", "被ダメージ" } },
+    { tag = "speed",   kw = { "速度", "行动", "行動" } },
+    { tag = "attack",  kw = { "攻击力", "暴击", "技能威力", "威力", "增幅", "伤害", "攻撃力", "会心", "ダメージ" } },
+    { tag = "growth",  kw = { "成长", "每场战斗", "每次战斗", "战斗后", "累积", "层数", "成長", "戦闘後", "蓄積", "スタック" } },
+    { tag = "economy", kw = { "龙宫矿", "报酬", "掉落", "龍宮鉱", "報酬", "ドロップ" } },
 }
 
 local function relic_tags(card)
+    -- 有 masterId 时直接用生成表（官方中文描述算出的标签），不受当前版本名字/描述翻译影响
+    if card.mid and RELIC_TAGS_BY_MID and RELIC_TAGS_BY_MID[card.mid] then
+        return RELIC_TAGS_BY_MID[card.mid]
+    end
     local text = tostring(card.name or "") .. " " .. tostring(card.detail or "")
     local out = {}
     for _, r in ipairs(RELIC_TAGS) do
@@ -317,6 +321,37 @@ local function owns_count(kws)
         end
     end
     return n
+end
+
+-- 按 masterId 判断是否已经拿过某类遗物（名字随版本/汉化变，ID 不变）
+local function owns_mid(mid)
+    if not mid or mid <= 0 then return false end
+    for _, m in ipairs(S.relic_mids or {}) do
+        if m == mid then return true end
+    end
+    return false
+end
+
+local function relic_has_tag(mid, tag)
+    local t = RELIC_TAGS_BY_MID and RELIC_TAGS_BY_MID[mid]
+    return t ~= nil and t[tag] == true
+end
+
+local function owns_revive()
+    for _, mid in ipairs(S.relic_mids or {}) do
+        if relic_has_tag(mid, "revive") then return true end
+    end
+    -- 旧 DLL / ID 拿不到时退回名字关键词（官方中文仍然有效）
+    return owns_any({ "复活", "苏生", "复生", "复苏", "不屈", "復活", "蘇生", "再起" })
+end
+
+local function owns_revive_count()
+    local n = 0
+    for _, mid in ipairs(S.relic_mids or {}) do
+        if relic_has_tag(mid, "revive") then n = n + 1 end
+    end
+    if n > 0 then return n end
+    return owns_count({ "复活", "苏生", "复生", "复苏", "不屈", "復活", "蘇生", "再起" })
 end
 
 -- 地图层的 Boss 是 5/10/15；但 ProgressText 的分子是 3/8/13（比地图层少 2）
@@ -362,9 +397,16 @@ local function score_relic(card, context)
     local hard_area = MAZE.help_hard_area or 100
     local hits = {}
 
-    -- 基础分：优先用人工评级表，没有就按类别给基础分
+    -- 基础分：优先用人工评级表；日文/汉化版名字会变，所以有 masterId 时按 ID 查
     local base
     local rated = card.name and RELIC_TABLE[card.name]
+    if not rated and card.mid and RELIC_SCORE_BY_MID then
+        local s = RELIC_SCORE_BY_MID[card.mid]
+        if s then
+            rated = { score = s }
+            hits[#hits + 1] = "按ID"
+        end
+    end
     if rated then
         base = rated.score or 0
     else
@@ -411,7 +453,7 @@ local function score_relic(card, context)
     end
 
     -- 还没有复活/防暴毙，且过了前期：补一张保险
-    if tags.revive and phase ~= "early" and not owns_any({ "复活", "苏生", "复生", "复苏", "不屈" }) then
+    if tags.revive and phase ~= "early" and not owns_revive() then
         mult = mult * RELIC_MULT.missing_revive
         hits[#hits + 1] = "缺保险"
     end
@@ -432,7 +474,7 @@ local function score_relic(card, context)
 
     -- Boss 窗口：复活和回满更值钱
     if boss_soon() then
-        if tags.revive and owns_count({ "复活", "苏生", "复生", "复苏", "不屈" }) < 1 then
+        if tags.revive and owns_revive_count() < 1 then
             mult = mult * RELIC_MULT.boss_revive
             hits[#hits + 1] = "Boss前缺复活"
         elseif tags.heal then
@@ -482,6 +524,41 @@ local function read_relic_cards()
         end
     end
 
+    -- 新版 DLL：直接从 RelicCardComponent 读 masterId（名字随版本/汉化变，ID 不变）。
+    -- 没有这个 API 时完全退回上面的文本扫描。
+    if relic_cards_dump then
+        local ok, txt = pcall(relic_cards_dump)
+        if ok and type(txt) == "string" then
+            local dumped = {}
+            for line in txt:gmatch("[^\r\n]+") do
+                local f = {}
+                for seg in (line .. "\t"):gmatch("(.-)\t") do f[#f + 1] = seg end
+                if #f >= 3 then
+                    local path = f[6] or ""
+                    local opt = tonumber(f[1])
+                    local slot = (path ~= "" and slot_of(path)) or (opt and opt + 1) or nil
+                    if slot then
+                        dumped[slot] = {
+                            slot = slot,
+                            mid = tonumber(f[2]) or 0,
+                            name = strip_tags(f[4] or ""),
+                            detail = strip_tags(f[5] or ""),
+                            btn = path ~= "" and path or nil,
+                        }
+                    end
+                end
+            end
+            for slot, d in pairs(dumped) do
+                local c = cards[slot] or { slot = slot }
+                if (c.name or "") == "" then c.name = d.name end
+                if (c.detail or "") == "" then c.detail = d.detail end
+                c.mid = d.mid
+                c.btn = c.btn or d.btn
+                cards[slot] = c
+            end
+        end
+    end
+
     local list = {}
     for i = 1, 3 do if cards[i] and cards[i].name and cards[i].name ~= "" then list[#list + 1] = cards[i] end end
     return list
@@ -493,7 +570,8 @@ local function choose_relic(cards, used)
     for _, c in ipairs(cards) do
         if not used[c.slot] then
             local sc, hits = score_relic(c, "relic")
-            report[#report + 1] = string.format("%d:%s=%.0f[%s]", c.slot, c.name, sc, table.concat(hits, "/"))
+            report[#report + 1] = string.format("%d:%s(mid=%s)=%.0f[%s]",
+                c.slot, c.name, tostring(c.mid or 0), sc, table.concat(hits, "/"))
             if sc > best_score then best, best_score = c, sc end
         end
     end
@@ -606,23 +684,20 @@ local function choose_route(cards)
                 local early = S.depth < MAZE.boss_progress_mod
                 local hard = area >= MAZE.risk_early_avoid_area or history_bad
                 local strong = ahp >= MAZE.risk_early_hp and mhp >= MAZE.risk_early_min_hp
-                    and owns_any({ "复活", "苏生", "不屈", "精英增幅", "欧米伽之门" })
+                    and (owns_revive() or owns_mid(2001) or owns_mid(2003) or owns_mid(2004))
                 if early and hard and not strong then
                     sc = sc - MAZE.risk_early_penalty
                 end
                 -- 有复活类遗物时，风险战的安全边际更高
-                for _, r in ipairs(S.relics) do
-                    if r:find("复活", 1, true) or r:find("苏生", 1, true) or r:find("不屈", 1, true) then
-                        sc = sc + MAZE.risky_revive_bonus
-                        break
-                    end
+                if owns_revive() then
+                    sc = sc + MAZE.risky_revive_bonus
                 end
                 -- 风险战协同遗物：欧米伽之门（敌方 HP -25%）、黄金像（出撃给矿）
-                if owns_any({ "欧米伽之门", "黄金像" }) then
+                if owns_mid(2001) or owns_mid(3011) or owns_mid(3023) or owns_mid(3030) then
                     sc = sc + MAZE.risky_synergy_bonus
                 end
                 -- 精英增幅：选择风险战斗可获得额外遗物，滚雪球
-                if owns_any({ "精英增幅" }) then
+                if owns_mid(2003) or owns_mid(2004) then
                     sc = sc + MAZE.risky_elite_bonus
                 end
             elseif c.kind == "REST" then
@@ -749,6 +824,8 @@ local function handle_relic()
         end
         if screen() ~= "选遗物" then
             S.relics[#S.relics + 1] = pick.name
+            S.relic_mids = S.relic_mids or {}
+            S.relic_mids[#S.relic_mids + 1] = tonumber(pick.mid) or 0
             relic_used = {}
             relic_try = 0
             relic_since = nil
@@ -898,8 +975,10 @@ local function event_options()
     return out
 end
 
-local EVENT_PREFER = { "遗物", "宝物", "宝箱", "龙宫矿", "强化", "获得", "报酬", "攻击力", "技能" }
-local EVENT_AVOID = { "休息", "休整", "睡眠", "离开", "放弃", "撤退" }
+local EVENT_PREFER = { "遗物", "宝物", "宝箱", "龙宫矿", "强化", "获得", "报酬", "攻击力", "技能",
+                       "遺物", "レリック", "寶物", "龍宮鉱", "強化", "獲得", "報酬", "攻撃力", "スキル" }
+local EVENT_AVOID = { "休息", "休整", "睡眠", "离开", "放弃", "撤退",
+                      "休憩", "離脱", "諦め", "撤退" }
 
 local function score_event_option(opt)
     local label = opt.label or ""

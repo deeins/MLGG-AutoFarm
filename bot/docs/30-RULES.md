@@ -36,6 +36,10 @@ action=名字             (可选) 内置动作：pause = 写 pause.txt 暂停
   超过 5 秒会写 warning
 - 同一屏连续 4 次点击后界面毫无变化 → 进入 5 秒重试，之后 30 秒一次共 4 次，
   仍无响应才 `stop_all`（给网络问题留出更长的等待）
+- `hastext` / `nottext` / `clicklabel` 看到的文本**已经过 textmap 归一化**：
+  日文「クエスト開始」、汉化「开始战斗」在匹配前都会变成官方中文「开始关卡」。
+  所以这里继续写官方中文即可；个别没覆盖的词看 `bot/dist/textmap/textmap_miss.txt`
+  补 `custom.json`，不要为每个版本复制一份 rules.txt。切换见 [35-TEXTMAP.md](35-TEXTMAP.md)。
 
 ---
 

@@ -14,6 +14,7 @@
 | `Ui.cs` | ~11 KB | 扫描 Unity 组件、点击原语、路径拼接 |
 | `ShopScreen.cs` | ~8 KB | 商店行解析（名称/等级/持有/单价/经验进度） |
 | `Rules.cs` | ~4 KB | `rules.txt` 解析与规则匹配 |
+| `TextMap.cs` | ~9 KB | 多版本文本归一化（日文/汉化 → 官方中文），热加载 |
 | `Config.cs` | ~3.5 KB | `config.json` 模型与加载 |
 | `LuaHost.cs` | ~15 KB | MoonSharp 宿主、API 注册、协程驱动 |
 | `Executor.cs` | ~14 KB | **旧**商店执行器（保留作 Lua 缺失时的回退） |
@@ -48,6 +49,20 @@ Resources.FindObjectsOfTypeAll<Image>()       // 经验进度条（Filled）
 
 文本扫描另有独立节奏：**约 1.5 秒一次**；但**界面签名一变就立刻重扫一次文本**，
 保证 `hastext` / `nottext`（尤其是结算页的 `DEFEAT`）读到的不是上一屏的旧文本。
+
+### 2.0 文本归一化（TextMap.cs）
+
+扫描到的 `Button.Label` / `TMP_Text.text` 在交给规则和 Lua 之前，会先过一遍
+`TextMap.Canon()`：
+
+- `bot/dist/textmap/*.json` 里是「exact 整串」+「replace 子串」映射；
+- 默认 `auto` 合并全部表，把日文 / 第三方汉化统一成官方中文；
+- 配置器「文本」下拉框写 `config.json.textProfile`，可强制某一套；
+- 每 2 秒检查一次目录，改完约 1 秒生效；
+- 归一化后仍含假名的文本会写 `textmap_miss.txt`，方便补 `custom.json`。
+
+因此规则 / Lua / 商店解析只需要认官方中文，不用为每个版本复制一份。
+详见 [`35-TEXTMAP.md`](35-TEXTMAP.md)。
 
 > 2026-12 调整：原来扫描最慢会降到 3 秒一次，组件刷新后要等 3 秒才评估规则，
 > 已经逼近 5 秒预算。现在最慢 1.5 秒，并且点击后固定 0.5 秒复查。

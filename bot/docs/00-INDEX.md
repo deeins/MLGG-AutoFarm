@@ -18,6 +18,7 @@
 │    Ui.cs          扫描 + 点击原语             │
 │    ShopScreen.cs  商店行解析                  │
 │    Rules.cs       rules.txt 解析              │
+│    TextMap.cs     多版本文本归一化            │
 │    LuaHost.cs     Lua 宿主 + 原语导出         │
 └───────────────┬──────────────────────────────┘
                 │ 热更新（改文件即生效）
@@ -54,6 +55,7 @@
 | `10-ENGINE.md` | C# 引擎层：文件职责、扫描机制、点击方式、数据解析 |
 | `20-SCRIPT-API.md` | Lua 可用的全部 API（含参数与示例） |
 | `30-RULES.md` | `rules.txt` 语法与现有 10 条规则 |
+| `35-TEXTMAP.md` | 多版本文本适配表：官方中文/日文/汉化切换、补词、与汉化补丁共存 |
 | `40-MAZE-FLOW.md` | 迷宫流程状态机：屏幕识别 → 动作 → 异常分支 |
 | `50-SHOP.md` | 调装商店购买策略（每日/等级/余额） |
 | `60-MAZE-DECISION.md` | 迷宫决策层：路线/遗物怎么评分、安全阀、离线回归测试 |
@@ -70,6 +72,7 @@
 | `84-ADAPTIVE-POLICY.md` | 自适应策略与撤退：参数化打分、赌博机选风格、(1+1)-ES 调参、撤退 EV 公式 |
 | `85-TRAINING-PIPELINE.md` | 训练/实验流程：指标、ABAB、序贯判决、任务卡、夜间护栏 |
 | `86-HELPER-SELECTION-REQUIREMENTS.md` | 外援选择判据：触发分级、池选择、净收益替换、保护规则、A/B 验收 |
+| `88-MULTI-INSTANCE.md` | 多游戏实例、单 UI 设计：Variant / Instance / tab、免安装目录发现、状态隔离 |
 | `90-EXTENDING.md` | 扩展指南：加商品、加界面、加原语、加脚本 |
 
 ---

@@ -1,7 +1,7 @@
 # 发布手册
 
 从源码打出可发布的 zip、包里放了什么、玩家侧会看到什么、发版前要检查什么。
-命令默认在**仓库根目录**执行；`<game>` 指游戏根目录（含 `muv_luv_girlsgarden_cl_Data` 的目录）。
+命令默认在**仓库根目录**执行；`<game>` 指游戏根目录（含 `muv_luv_girlsgarden*_Data` 的目录，Steam 版是 `..._cl_Data`，DMM e 服是 `...x_cl_Data`）。
 
 ---
 
@@ -16,14 +16,14 @@ pwsh -File tools\release.ps1
 产物：
 
 ```
-dist\release\MLGG-AutoFarm-v0.4.0-win-x64.zip   49.7 MB   ← 上传这个
+dist\release\MLGG-AutoFarm-v0.4.1-win-x64.zip   49.7 MB   ← 上传这个
 dist\release\SHA256SUMS.txt                                ← 和 zip 一起上传
-dist\release\MLGG-AutoFarm-v0.4.0\AutoFarm\                ← 组装目录，可直接试装
+dist\release\MLGG-AutoFarm-v0.4.1\AutoFarm\                ← 组装目录，可直接试装
 ```
 
 上传到 GitHub Release：
 
-1. 打 tag：`git tag v0.4.0` → `git push --tags`
+1. 打 tag：`git tag v0.4.1` → `git push --tags`
 2. Releases → Draft a new release → 选 tag → 说明直接贴 `CHANGELOG.md` 对应段落
 3. 附件放 zip + `SHA256SUMS.txt`
 
@@ -38,7 +38,7 @@ dist\release\MLGG-AutoFarm-v0.4.0\AutoFarm\                ← 组装目录，�
 | `-SkipBuild` | 复用已有 C#/Qt 产物，只重新组装 |
 | `-SkipZip` | 只组装目录，不打 zip（本地试装用） |
 | `-DataOnly` | 只刷新发布目录的脚本/规则/配置，不重编、不重拷 BepInEx |
-| `-SkipBepInEx` | 打不含 BepInEx 的轻量包（约 13MB，玩家需自备 BepInEx） |
+| `-SkipBepInEx` | 打不含 BepInEx 的轻量包（约 13MB，玩家需自备 BepInEx）。**只用于高级用户/已装 BepInEx 的环境；正式发布默认必须带 BepInEx。** |
 | `-SyncRules` | 先用 `tool\rules.txt` 覆盖 `bot\dist\rules.txt` 再打包 |
 | `-GameDir` / `-QtDir` / `-VcVars` | 覆盖自动探测（见 §5） |
 
@@ -58,7 +58,7 @@ dist\release\MLGG-AutoFarm-v0.4.0\AutoFarm\                ← 组装目录，�
 ## 2. 发布物结构
 
 ```
-MLGG-AutoFarm-v0.4.0-win-x64.zip
+MLGG-AutoFarm-v0.4.1-win-x64.zip
 └─ AutoFarm\
    ├─ AutoFarmConfigurator.exe          配置器（双击运行，GUI 子系统无控制台）
    ├─ Qt6Core.dll / Qt6Gui.dll / ...    Qt 运行库
@@ -66,7 +66,7 @@ MLGG-AutoFarm-v0.4.0-win-x64.zip
    ├─ platforms\qwindows.dll            平台插件（缺了配置器起不来）
    ├─ styles\qmodernwindowsstyle.dll
    ├─ install.bat / install.ps1         安装：补 BepInEx + 建目录联接 + 快捷方式
-   ├─ uninstall.bat / uninstall.ps1     卸载：删联接/快捷方式，BepInEx 按记录回滚
+   ├─ uninstall.bat / uninstall.ps1     卸载：删联接/快捷方式，按清单精确回滚 BepInEx
    ├─ README.txt                        用户说明（版本号/日期自动填）
    ├─ CHANGELOG.md
    ├─ build-info.json                   构建信息 + 每个文件的 SHA256
@@ -83,8 +83,9 @@ MLGG-AutoFarm-v0.4.0-win-x64.zip
       │  ├─ MoonSharp.Interpreter.dll   Lua 解释器
       │  ├─ logic.lua                   bot/scripts 合成的脚本（引擎只读这个）
       │  ├─ rules.txt                   界面规则
-      │  └─ config.json                 默认配置
-      ├─ scripts\                       Lua 模块源码（16 个模块 + build_order.txt）
+      │  ├─ config.json                 默认配置
+      │  └─ textmap\                    多版本文本适配表（官方中文/日文/汉化）
+      ├─ scripts\                       Lua 模块源码（17 个模块 + build_order.txt）
       └─ tools\sync_scripts.ps1         改完模块重新合成 dist\logic.lua
 ```
 
@@ -95,15 +96,15 @@ MLGG-AutoFarm-v0.4.0-win-x64.zip
 `AutoFarm\bot\dist` 的**目录联接（junction）** → 建桌面快捷方式。
 
 用联接而不是复制，是为了让**配置器写的 `config.json` 和插件读的是同一份**（复制会出现
-两份配置，改了不起作用）；卸载只删链接，游戏和 BepInEx 都不动。
+两份配置，改了不起作用）；卸载先删链接，BepInEx 是否移除按 §3 的逐文件清单判断。
 
 > 联接存的是**绝对路径**。安装后移动/重命名 `AutoFarm` 会让联接断链（`plugins\AutoFarm`
 > 变成空目录、插件不加载），在新位置重跑一次 `install.bat` 即可修复——只重建联接，
 > BepInEx 与 interop 不动，下次启动不会重新生成。
 >
 > 跨盘迁移游戏目录前**只删联接**：`rmdir "BepInEx\plugins\AutoFarm"`（不带 `/s`）
-> 或 `uninstall.bat -KeepBepInEx`。普通 `uninstall.bat` 会连 BepInEx/interop 一起删，
-> 下次启动要重新生成。
+> 或 `uninstall.bat -KeepBepInEx`。只有 BepInEx 是安装包装的、且没有别的插件/补丁时，
+> 普通 `uninstall.bat` 才会连 BepInEx/interop 一起清掉；否则会保留。
 >
 > 以上操作都要在**游戏退出**时做：游戏运行时插件 DLL 被加载、数据文件被占用，
 > 删/移目录会失败（Windows 常把这个报成"需要管理员权限"）。
@@ -132,7 +133,7 @@ MLGG-AutoFarm-v0.4.0-win-x64.zip
 | 需要 | 说明 |
 |---|---|
 | Windows 10 / 11 x64 | 唯一系统要求 |
-| 游戏本体 | Steam 版 |
+| 游戏本体 | Steam 版 / DMM e 服版（同一个完整包；e 服免安装目录用 `-GameDir` 指定路径） |
 | .NET 运行时 | **不需要**，`dotnet\` 是 BepInEx 自带的 |
 | VC++ 运行库 | **不需要**，`vcruntime140*` / `msvcp140*` 以 app-local 随包 |
 | 首次启动 | 本地生成 interop，约 1-5 分钟（Cpp2IL 约 1-2 分钟），一次性；不需要联网 |
@@ -140,11 +141,20 @@ MLGG-AutoFarm-v0.4.0-win-x64.zip
 ### 安装 / 卸载行为
 
 - `install.ps1` 检测：
-  - 已有 BepInEx 6 → 本体完全不动，只在缺 `BepInEx\unity-libs` 时补这一层；
+  - 已有 BepInEx 6 → 本体完全不动（包括汉化补丁自带的那份），只在缺
+    `BepInEx\unity-libs` 时补这一层；
   - BepInEx 5.x → 拒绝安装（5 和 6 不能共存）；
-  - 什么都没有 → 复制内置那份，并写 `AutoFarm\.bepinex-installed.json` 记录版本和路径。
-- `uninstall.ps1`：有记录文件才回滚 BepInEx；回滚前检查 `BepInEx\plugins` /
-  `BepInEx\config` 有没有别人装的东西，有就只卸插件、保留 BepInEx。
+  - 目录里只有不完整的 BepInEx 残留 → 默认停止，不覆盖；确认要覆盖时加 `-Force`；
+  - 什么都没有 → 复制内置那份，并写 `AutoFarm\.bepinex-installed.json`：
+    逐文件记录相对路径 + sha256，以及 `frameworkOwned=true/false`。
+  - 检测到 `MuvluvMod` / `MuvluvUiTranslate` 时只打印提示，不删除、不覆盖。
+- `uninstall.ps1`：
+  - 联接、快捷方式一定删；
+  - 只有 `frameworkOwned=true` 且清单里每个文件 hash 仍匹配、并且
+    `BepInEx\plugins` / `config` 没有别人的东西时，才按清单删文件；
+  - 补丁覆盖过 `winhttp.dll` / `BepInEx\core`（hash 变了）或检测到别的插件，
+    整个 BepInEx 保留，并保留安装记录，补丁卸了以后再跑一次可继续清理；
+  - 绝不 `Remove-Item BepInEx -Recurse` 整目录删除。
 
 ### 升级内置版本
 
@@ -163,7 +173,7 @@ pwsh -File tools\make_bepinex_bundle.ps1 -FromZip C:\Downloads\bep_win_x64.zip
 
 ## 4. Lua 脚本与热加载
 
-Lua 不是单个文件：`bot/scripts/` 下 16 个模块按 `build_order.txt` 拼成一个 chunk
+Lua 不是单个文件：`bot/scripts/` 下 17 个模块按 `build_order.txt` 拼成一个 chunk
 写进 `bot/dist/logic.lua`，引擎只加载后者（改完 1 秒内热加载）。
 
 发布包**同时带模块源码和合成工具**，所以拿到包也能按模块调：

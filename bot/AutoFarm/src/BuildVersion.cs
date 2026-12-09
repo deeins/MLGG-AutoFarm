@@ -4,6 +4,6 @@ namespace MLGG.AutoFarm
     // 构建完成后自动还原。手改也行，但记得同步 VERSION。
     internal static class BuildVersion
     {
-        public const string Value = "0.4.0";
+        public const string Value = "0.4.1";
     }
 }

@@ -16,7 +16,11 @@
 - **外援**：按角色优先级自动选人、编队、替换
 - **配置器**：副本参数、商店策略可视化编辑，实时状态、运行日志面板
 - **可编辑评分表**：遗物 / 路线 / 角色的分数用 Excel 维护（`bot/data/scoring/`），双击导入脚本生效
-- **热加载**：`rules.txt` / `config.json` / `logic.lua` 改完 1 秒内生效
+- **多版本 / 汉化适配**：官方中文、日文原版、第三方汉化的 UI 文字先归一化再匹配，
+  配置器可切换文本表；不会因为换了汉化就点不到按钮
+- **与汉化补丁共存**：BepInEx 共用同一个底座，安装/卸载只动自己的文件，
+  检测到 MuvluvMod 等补丁时保留其插件和框架
+- **热加载**：`rules.txt` / `config.json` / `logic.lua` / `textmap/*.json` 改完 1 秒内生效
 
 ## 快速开始（普通用户）
 
@@ -28,6 +32,8 @@
    （没装过 BepInEx 会自动装好，装过的不动；会自动建桌面快捷方式）
 3. 从 Steam 启动游戏（第一次启动要等 BepInEx 生成 interop，1-5 分钟；之后很快）
 4. 打开「AutoFarm 配置器」，选副本 → 点「开始」
+   （装了日文版或汉化补丁时，底部「文本」保持「自动」即可；个别没匹配上的词见
+   `bot/dist/textmap/README.md` 补表）
 
 详细步骤和常见问题见压缩包里的 `README.txt`；卸载双击 `uninstall.bat`。
 
@@ -99,6 +105,7 @@ bot/
   scripts/            Lua 模块，按 build_order.txt 合成 logic.lua
   data/scoring/       评分表源文件（遗物 / 路线 / 角色 xlsx，导入后生成 Lua）
   dist/               运行时目录（插件从 BepInEx 加载的就是这里）
+    textmap/          多版本文本适配表（官方中文 / 日文 / 汉化 / 自定义）
   docs/               设计文档：引擎、脚本 API、规则语法、迷宫流程、评分表
   tools/              同步/部署/看门狗脚本
     scoring/          评分表导入/导出脚本

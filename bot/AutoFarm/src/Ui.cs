@@ -14,6 +14,8 @@ namespace MLGG.AutoFarm
         public Toggle Toggle;
         public GameObject Go;
         public string Label = "";
+        // 归一化前的原始文字：只用于 textmap_miss.txt / 排障
+        public string RawLabel = "";
         public string Path = "";
         public bool Interactable;
     }
@@ -22,6 +24,8 @@ namespace MLGG.AutoFarm
     {
         public string Path = "";
         public string Text = "";
+        // 归一化前的原始文字：只用于 textmap_miss.txt / 排障
+        public string RawText = "";
     }
 
     public class UiSnapshot

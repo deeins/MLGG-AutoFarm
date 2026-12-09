@@ -23,6 +23,7 @@ bot/dist/status.txt
 bot/dist/armed.txt
 bot/dist/pause.txt
 bot/dist/current_*.txt
+bot/dist/textmap/textmap_miss.txt
 bot/dist/inspect*.txt
 bot/dist/ui_dump.txt
 bot/dist/capture_*.txt

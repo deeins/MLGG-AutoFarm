@@ -34,7 +34,7 @@ json=table(parse/serialize)  print=function  table/string/math/coroutine/bit32=t
 
 | 表 | 管什么 | 生成到哪里 | 启动器 |
 |---|---|---|---|
-| [relics.xlsx](../data/scoring/relics.xlsx) | 每张遗物值多少分 | `50_decision.lua` 的 `RELIC_TABLE` 标记块 | `导入遗物评级.cmd` |
+| [relics.xlsx](../data/scoring/relics.xlsx) | 每张遗物值多少分 | `50_decision.lua` 的 `RELIC_TABLE` + `46_relic_mid.lua` | `导入遗物评级.cmd` |
 | [routes.xlsx](../data/scoring/routes.xlsx) | 路线基础分 + 血量/阶段修正 + 开关 | `40_config.lua` 的 `MAZE` 字段 | `导入路线评分.cmd` / `导出路线评分.cmd` |
 | [characters.xlsx](../data/scoring/characters.xlsx) | 每个角色的评分/定位 + 全局换算规则 | `45_helper_meta.lua`（整文件） | `导入角色评分.cmd` |
 
@@ -102,7 +102,15 @@ bot/
 | `遗物评级` | 一行一张遗物：名称 / 描述 / 机制标签 / 自动分类 / 被选中次数 / **评级** / **备注** |
 | `评级说明` | 评级 → 分数的对照表、自动分类说明 |
 
-导入只读这几列：**名称（A）、评级（F）、备注（G）**。后面自己加的列（ID / 稀有度 等）会被忽略，随便放。
+导入只读这几列：**名称（A）、评级（F）、备注（G）**，以及可选的 **ID（H）**。
+ID 用来生成 `maze/46_relic_mid.lua` 的 `RELIC_SCORE_BY_MID` 和 `RELIC_TAGS_BY_MID`：
+
+- 日文版 / 汉化版的遗物名字会变，但 `MazeRelicMaster.Id` 不变；
+- 游戏里三选一时，C# `relic_cards_dump()` 带出每张卡的 `masterId`，
+  Lua 先按 ID 查分，查不到才退回名字 / 关键词；
+- Excel 没有 ID 列时，`relic_apply.py` 会按名字从 `bot/dist/relics_list.txt` 兜底补 ID。
+
+所以以后换版本/换汉化，遗物评分不用重新做名字映射。
 
 ### 评级 → 分数
 

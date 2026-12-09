@@ -1,5 +1,48 @@
 # 更新记录
 
+## v0.4.1 — 2026-12-09
+
+### 多版本 / 汉化适配
+
+- 新增 `TextMap.cs`：扫描 UI 后先把按钮/文本按 `bot/dist/textmap/*.json`
+  归一成官方中文，再交给 `rules.txt` / `logic.lua` / 商店解析。
+  官方中文、日文原版、第三方汉化的 UI 文字现在共用同一套规则。
+- 新增 `textmap/` 配置：`official-cn` / `jp` / `fan-cn` / `custom`；
+  配置器底部「文本」下拉框可切换，`auto` 默认同时识别所有版本。
+- 日文覆盖：`クエスト開始` / `ボイスなし` / `敗北` / `所持数` / `本日の購入回数` /
+  `エリア` 等会映射到官方中文；`textmap_miss.txt` 列出没覆盖的原文，补
+  `custom.json` 后约 1 秒生效。
+- 结算失败识别改为 `TextMap.IsDefeat()`，同时认 `DEFEAT / 战斗失败 / 敗北 / 击败 / 战败`。
+- 商店「持有数」「今日购买次数」「强化/购买」识别同时兼容日文与常见汉化写法。
+
+### 评分不再依赖翻译名
+
+- 角色评分本来就按 `masterId`（`helper_meta` 第一优先级），这里确认并补齐文档。
+- 遗物评分新增按 `MazeRelicMaster.Id`：
+  - `relic_apply.py` 从 `relics.xlsx` 的 ID 列生成
+    `maze/46_relic_mid.lua`（`RELIC_SCORE_BY_MID` / `RELIC_TAGS_BY_MID`）；
+  - C# 新增 `relic_cards_dump()`，从遗物三选一卡片的
+    `IconRelicArgs.AssetId` 反查 `MazeRelicMaster.Id`；
+  - Lua 先按 ID 查分/标签，拿不到 ID 才退回名字 / 描述关键词。
+- 旧 xlsx 没有 ID 列时，`relic_apply.py` 会从 `bot/dist/relics_list.txt` 按名字兜底补 ID。
+
+### 与汉化补丁（BepInEx）共存
+
+- 安装脚本不再整目录覆盖 BepInEx：已有 BepInEx 6（包括 `MuvluvMod` 自带的那份）
+  就完全保留，只新增 `BepInEx\plugins\AutoFarm` 联接；检测到 `MuvluvMod` /
+  `MuvluvUiTranslate` 只提示。
+- 安装时写 `.bepinex-installed.json` 逐文件清单（路径 + sha256），
+  卸载只删「清单里 + 内容没被改过」的文件；共享文件被补丁覆盖、或发现别的
+  插件/配置时，整个 BepInEx 保留。
+- 安装遇到不完整的 BepInEx 残留默认停止，不再静默改名；确认要覆盖时加 `-Force`。
+- 卸载会清掉自己安装的 `interop\` / `cache\` / 日志，但只在这些目录没有外来内容时。
+- 安装器目录识别改为 `muv_luv_girlsgarden*_Data`，同时支持 Steam、DMM 和 e 服免安装版；
+  显式 `-GameDir` 会转成绝对路径，避免清单写成相对路径。
+- 统一发布一个完整包：干净目录自动安装 BepInEx 6.0.0-be.793，已有 BepInEx 则复用；
+  e 服免安装目录也使用同一个包，不再单独发 e 服包。
+- 实测 Steam 与 e 服分别按各自 interop 重编的 DLL 字节相同（SHA256 一致），
+  当前不需要单独变体；游戏更新导致类型变化时再按 -GameDir 重编。
+
 ## v0.4.0 — 2026-12-08
 
 首个公开版本：迷宫自动探索、战斗副本、调装商店、外援编队，配 Qt 图形配置器；

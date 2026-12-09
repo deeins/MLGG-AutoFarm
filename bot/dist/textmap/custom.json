@@ -1,0 +1,9 @@
+{
+  "_说明": "自己的补充表。这里永远会被应用（auto / 指定版本都会带上），改完 1 秒内生效。exact 是整串，replace 是子串。",
+  "id": "custom",
+  "name": "自定义",
+  "priority": 900,
+  "anchors": [],
+  "exact": {},
+  "replace": []
+}

@@ -11,7 +11,7 @@ MLGG AutoFarm v{{VERSION}}
 一、前置要求
 ----------------------------------------
 1. Windows 10 / 11 64 位
-2. 游戏本体（Steam 版）
+2. 游戏本体（Steam 版，或 DMM e 服版）
 
 就这两条。
 
@@ -21,8 +21,57 @@ MLGG AutoFarm v{{VERSION}}
 （配置器要用的 vcruntime140 / msvcp140 系列已经随包放在 AutoFarm 目录里）。
 
 如果你之前自己装过 BepInEx 6，安装脚本会识别出来并且完全不动它。
+汉化补丁（例如 MuvluvMod）自带的 BepInEx 也一样：谁的版本在先就用谁的，
+本工具不会覆盖 winhttp.dll / BepInEx\core / dotnet\，只新增自己的插件目录。
+
+DMM e 服 / 免安装版注意：
+- 官方只发**一个完整包**，e 服也用同一个包；干净目录安装器会自动装
+  BepInEx 6.0.0-be.793，已有 BepInEx 则直接复用。
+- 免安装版没有注册表记录，安装时必须显式指定：
+  install.bat -GameDir "E:\Game\1208_3_1_MuvLuvGirlsGardenX"
+- e 服的 GameAssembly / build-guid 和 Steam 版不同，但当前插件用到的类型兼容，
+  实际产出的 DLL 与 Steam 包字节相同；以后游戏更新如果出现类型/版本错误，
+  再按 e 服目录重编 variant 即可，不需要单独发一套包。
+
 如果你装的是 BepInEx 5.x（Mono 版），两者不能共存，需要先删掉
 winhttp.dll、doorstop_config.ini、.doorstop_version 和 BepInEx 目录再安装。
+
+
+多版本 / 汉化说明
+----------------------------------------
+同一个游戏有官方中文、日文原版、第三方汉化等版本，UI 文字可能不一样
+（例如「开始关卡」/「クエスト開始」、「无语音」/「ボイスなし」）。
+本工具在扫描 UI 后会用 bot\dist\textmap\ 里的「文本适配表」把文字归一成
+官方中文，再交给规则匹配，所以一般不用改规则。
+
+配置器底部有一个「文本」下拉框：
+  自动（推荐）    同时识别所有版本，通常保持这个即可
+  官方中文        只按官方中文匹配
+  日文原版        只按日文匹配（装了剧情汉化、UI 仍是日文时用）
+  其它汉化        只按常见第三方译法匹配
+  自定义          只用自己的 textmap\custom.json（仍会和所选版本叠加）
+
+遇到个别没匹配上的文字：看 bot\dist\textmap\textmap_miss.txt，把里面的
+原文补到 custom.json 即可，保存后 1 秒生效。详见 textmap\README.md。
+
+同时装了 Steam 版和 DMM e 服怎么办？
+----------------------------------------
+推荐**每个游戏各用一份 AutoFarm 文件夹**，例如：
+  D:\Tools\AutoFarm-Steam
+  D:\Tools\AutoFarm-DMM
+分别运行各自的 install.bat -GameDir "对应游戏根目录"。
+
+如果两个游戏的 BepInEx\plugins\AutoFarm 都指向同一个 AutoFarm\bot\dist，
+那么 armed.txt / pause.txt / config.json / status.json 是共用的：
+  - 只开一个游戏：没问题，配置器控制的就是当前这一个；
+  - 两个游戏同时开：点一次「开始」两边都会执行，状态也会互相覆盖。
+这种情况下请复制一份 AutoFarm 再分别安装；安装器检测到同一个 AutoFarm
+装到第二个游戏目录时也会打印警告。
+
+注意：MuvluvMod 通常只翻剧情 + 部分 MasterData，装备/道具/遗物名在日文版里
+可能仍是日文。商店的装备、圣遗物、技能报告、采掘效率已内置日文别名；
+角色评分按 masterId，遗物评分按 MazeRelicMaster.Id（不是名字），
+所以换版本/换汉化不会影响评分。
 
 
 二、安装
@@ -32,13 +81,17 @@ winhttp.dll、doorstop_config.ini、.doorstop_version 和 BepInEx 目录再安�
        ...\steamapps\common\マブラヴ ガールズガーデン\AutoFarm
    放在别的位置也可以（比如 D:\Tools\AutoFarm），只是运行 install.bat 时要指定游戏目录：
        install.bat -GameDir "...\steamapps\common\マブラヴ ガールズガーデン"
+   DMM e 服示例：
+       install.bat -GameDir "E:\Game\dmm\muv_luv_girlsgardenx_cl"
    AutoFarm 放在哪，插件就从哪读 logic.lua / config.json，不要求必须在游戏目录里。
 2. 双击 AutoFarm\install.bat
    脚本会自动：
      - 找到游戏目录；
-     - 没有 BepInEx 就用内置的那份装好（已装过的跳过）；
+     - 没有 BepInEx 就用内置的那份装好；已经有的（包括汉化补丁带的）完全不动，
+       只补 BepInEx\unity-libs；
      - 在 BepInEx\plugins 下建立指向 AutoFarm\bot\dist 的目录联接；
      - 建一个桌面快捷方式。
+   如果检测到 MuvluvMod / MuvluvUiTranslate，会打印出来但不碰它们。
 3. 从 Steam 正常启动游戏。
    ★ 第一次启动会比较慢：BepInEx 要在本机生成 interop 适配层（约 180MB），
      可能白屏 / 卡 1-5 分钟（其中 Cpp2IL 分析约 1-2 分钟，占大头），之后每次
@@ -57,8 +110,9 @@ winhttp.dll、doorstop_config.ini、.doorstop_version 和 BepInEx 目录再安�
 
 - 规则文件：AutoFarm\bot\dist\rules.txt（改完 1 秒内生效，注释里写了写法）
 - 配置文件：AutoFarm\bot\dist\config.json（配置器自动读写，也是热加载）
+- 文本表：AutoFarm\bot\dist\textmap\*.json（改完 1 秒内生效）
 - 想临时停手：点配置器「暂停」，或在该目录新建 pause.txt；恢复就删掉它。
-- 战斗失败（DEFEAT）会自己暂停，不会继续空转。
+- 战斗失败（DEFEAT / 战斗失败 / 敗北 / 击败）会自己暂停，不会继续空转。
 
 
 四、卸载
@@ -66,12 +120,18 @@ winhttp.dll、doorstop_config.ini、.doorstop_version 和 BepInEx 目录再安�
 双击 AutoFarm\uninstall.bat：
 
 - 一定删除：BepInEx\plugins\AutoFarm 目录联接、桌面快捷方式；
-- 会删除：如果 BepInEx 是安装包装的，连同 winhttp.dll / BepInEx\ / dotnet\ 一起移除；
-- 会保留：如果你自己往 BepInEx\plugins 里加过别的插件，或改过 BepInEx 配置，
-  脚本检测到后就保留 BepInEx 不动（想卸只卸插件就加 -KeepBepInEx）。
+- 会删除：只有 BepInEx 是「本安装包装的」、且没有别的插件/补丁、文件也没被改过时，
+  才会按 .bepinex-installed.json 里的逐文件 sha256 精确移除 winhttp.dll /
+  dotnet\ / BepInEx\ 中属于本工具的文件；
+- 会保留：
+  * 安装前就有的 BepInEx（frameworkOwned=false，一律不动）；
+  * 检测到 MuvluvMod / MuvluvUiTranslate 等插件时，整个 BepInEx 保留；
+  * 共享文件被补丁覆盖过（hash 变了）时，保留被改的文件和整个 BepInEx；
+  * 想只卸插件就加 -KeepBepInEx。
 
+补丁以后卸载了，再运行一次 uninstall.bat 就能继续清理（安装记录还在）。
 游戏本体不会被改动。之后删掉 AutoFarm 文件夹即可。
-如果安装时备份过旧文件，会留下 *.autofarm-bak-* 和 BepInEx.bak-*，可自行删除。
+如果安装时备份过旧文件，会留下 *.autofarm-bak-*，可自行删除。
 
 
 五、目录说明
@@ -95,8 +155,9 @@ AutoFarm\
       logic.lua              迷宫 / 战斗决策脚本（由 bot\scripts 合成，不要手改）
       rules.txt              界面规则
       config.json            配置（配置器读写）
+      textmap\               多版本文字适配表（日文 / 官方中文 / 汉化 / 自定义）
       status.json / *.log    运行状态与日志（运行后自动生成）
-  bot\scripts\               Lua 模块源码（16 个模块 + build_order.txt）
+  bot\scripts\               Lua 模块源码（17 个模块 + build_order.txt）
       logic.lua              入口模块（run()）
       shared\ maze\ battle\  各功能模块
   bot\tools\sync_scripts.ps1 改完模块后重新合成 dist\logic.lua
@@ -132,7 +193,8 @@ Q: 装好之后我把 AutoFarm 文件夹挪到了别的位置，插件就不加�
       只删联接，不要卸载：
           rmdir "BepInEx\plugins\AutoFarm"      （不要加 /s，只删链接）
       或者用 uninstall.bat -KeepBepInEx（保留 BepInEx 和 interop）。
-      不要用普通 uninstall.bat 做这一步——它会连 BepInEx 和 interop 一起删掉，
+      不要用普通 uninstall.bat 做这一步——如果 BepInEx 是安装包装的、
+      且没有别的插件/补丁，它会连 BepInEx 和 interop 一起清掉，
       下次启动要重新生成（多等几分钟）。
 
 Q: 没网能装能用吗？
@@ -155,13 +217,14 @@ Q: 改了 bot\scripts 里的模块，游戏没反应？
       bot\tools\sync_scripts.ps1 重新合成（见下一节）。
 
 Q: 支持哪些分辨率 / 语言？
-   A: 靠界面节点路径识别，不依赖截图坐标，16:9 任意分辨率都可以；
-      游戏语言建议保持简体中文（部分文本判断按中文写）。
+   A: 靠界面节点路径识别，不依赖截图坐标，16:9 任意分辨率都可以。
+      语言方面默认「自动」会同时识别官方中文 / 日文原版 / 常见汉化；
+      如果装了改动很大的汉化补丁，看 textmap\textmap_miss.txt 补词即可。
 
 
 七、改脚本 / 调规则（进阶）
 ----------------------------------------
-脚本是模块化的：真正的源码在 bot\scripts\ 下（16 个模块），
+脚本是模块化的：真正的源码在 bot\scripts\ 下（17 个模块），
 bot\dist\logic.lua 只是按 build_order.txt 拼接出来的产物，不要手改。
 
 改某个模块（比如迷宫决策）：

@@ -43,6 +43,8 @@ namespace MLGG.AutoFarm
         bool _waiting;
         string _waitSig = "";
         float _waitDeadline;
+        float _nextTextMapFlush;
+        bool _textMapReady;
 
         // 界面签名代数：只在按钮/开关集合变化时 +1。用来区分「同一屏反复重试」
         // 和「流程走完一圈又回到同一屏」——后者不能累积退避，否则每圈越点越慢。
@@ -60,6 +62,9 @@ namespace MLGG.AutoFarm
             _startTime = Time.unscaledTime;
             AutoFarmPlugin.Log2?.LogInfo("AutoFarmRunner Awake, dir=" + Dir);
             try { Directory.CreateDirectory(Dir); } catch { }
+            // 文本适配表要在第一次扫描前就绪；目录不存在时内部有内置兜底
+            try { TextMap.Init(Path.Combine(Dir, "textmap"), "auto"); _textMapReady = true; }
+            catch (Exception e) { AutoFarmPlugin.Log2?.LogWarning("textmap init: " + e.Message); }
             ReloadRules(true);
             _exec = new ShopExecutor(Dir);
             _lua = new LuaHost(this, Dir);
@@ -144,6 +149,7 @@ namespace MLGG.AutoFarm
                 _nextRulesCheck = now + 1f;
                 ReloadRules(false);
                 ReloadConfig(false);   // 配置改了要立刻生效（区域、循环次数等）
+                if (_textMapReady) TextMap.Tick();   // textmap/*.json 热加载
             }
 
             // 当前副本被关闭：点「开始」也不执行任何动作
@@ -184,6 +190,7 @@ namespace MLGG.AutoFarm
             {
                 _snap = UiScan.Collect(false);
             }
+            ApplyTextMap();
 
             _scanMs = _scanMs * 0.7f + (float)(DateTime.UtcNow - scanT0).TotalMilliseconds * 0.3f;
             float interval = 0.5f;
@@ -218,6 +225,11 @@ namespace MLGG.AutoFarm
                 _nextStatus = now + 2f;
                 WriteStatus();
                 DoInspect();
+                if (now >= _nextTextMapFlush)
+                {
+                    _nextTextMapFlush = now + 10f;
+                    try { TextMap.FlushMiss(); } catch (Exception) { }
+                }
             }
 
             UiScan.TickRealClick();
@@ -643,6 +655,27 @@ namespace MLGG.AutoFarm
             catch (Exception e) { AutoFarmPlugin.Log2?.LogWarning("ReloadRules: " + e.Message); }
         }
 
+        void ApplyTextMap()
+        {
+            if (!_textMapReady) return;
+            try
+            {
+                foreach (var it in _snap.Items)
+                {
+                    if (string.IsNullOrEmpty(it.Label)) continue;
+                    if (string.IsNullOrEmpty(it.RawLabel)) it.RawLabel = it.Label;
+                    it.Label = TextMap.Canon(it.RawLabel, it.Path);
+                }
+                foreach (var t in _texts)
+                {
+                    if (t == null || string.IsNullOrEmpty(t.Text)) continue;
+                    if (string.IsNullOrEmpty(t.RawText)) t.RawText = t.Text;
+                    t.Text = TextMap.Canon(t.RawText, t.Path);
+                }
+            }
+            catch (Exception e) { AutoFarmPlugin.Log2?.LogWarning("textmap apply: " + e.Message); }
+        }
+
         void WriteStatus()
         {
             try
@@ -653,6 +686,7 @@ namespace MLGG.AutoFarm
                 sb.AppendLine("items=" + _snap.Items.Count);
                 sb.AppendLine("texts=" + _texts.Count);
                 sb.AppendLine("rules=" + _rules.Count);
+                sb.AppendLine("textmap=" + TextMap.ActiveProfile + " [" + TextMap.Resolved + "] miss=" + TextMap.MissCount);
                 sb.AppendLine("actions=" + _actionCount);
                 sb.AppendLine("lastAction=" + _lastAction);
                 sb.AppendLine("lastLatency=" + _lastLatency.ToString("F2", System.Globalization.CultureInfo.InvariantCulture) + "s");
@@ -666,6 +700,11 @@ namespace MLGG.AutoFarm
                 var txt = new System.Text.StringBuilder();
                 foreach (var t in _texts) txt.AppendLine(t.Text + " | " + t.Path);
                 File.WriteAllText(Path.Combine(Dir, "current_texts.txt"), txt.ToString());
+
+                // 原始文字单独留一份：排查 textmap 时对照用
+                var raw = new System.Text.StringBuilder();
+                foreach (var t in _texts) raw.AppendLine((t.RawText ?? t.Text) + " | " + t.Path);
+                File.WriteAllText(Path.Combine(Dir, "current_texts_raw.txt"), raw.ToString());
                 WriteStatusJson();
             }
             catch (Exception) { }
@@ -718,6 +757,11 @@ namespace MLGG.AutoFarm
                 if (!force && wt == _cfgTime) return;
                 _cfgTime = wt;
                 _cfg = CfgLoader.Load(CfgPath);
+                if (_cfg != null)
+                {
+                    // 配置器切了「文本版本」：立即重建归一化表
+                    try { TextMap.SetProfile(_cfg.textProfile); } catch (Exception) { }
+                }
                 if (_cfg != null && _cfg.Active() != null)
                     _loopCount = _cfg.Active().ParamInt("loops", 0);
                 AutoFarmPlugin.Log2?.LogInfo("config: " + (_cfg == null ? "null" : (_cfg.dungeons.Count + " dungeon(s)")));
@@ -1043,6 +1087,95 @@ namespace MLGG.AutoFarm
         }
         bool _probed;
 
+        // 遗物三选一：把每张卡的 masterId 带出来。
+        // 日文/汉化版名字会变，但 MazeRelicMaster.Id 不变，Lua 用 ID 查评分最稳。
+        internal string RelicCardsDump()
+        {
+            var sb = new StringBuilder();
+            try
+            {
+                var db = Assets.Api.MemoryDB.MemoryDB.Instance;
+                var byAsset = new Dictionary<string, long>(StringComparer.Ordinal);
+                var validIds = new HashSet<long>();
+                if (db != null && db.MazeRelicsMaster != null)
+                {
+                    var items = db.MazeRelicsMaster.Items;
+                    for (int i = 0; i < items.Count; i++)
+                    {
+                        var m = items[i];
+                        if (m == null) continue;
+                        try
+                        {
+                            validIds.Add(m.Id);
+                            var ids = m.AssetIds;
+                            if (ids == null) continue;
+                            foreach (Assets.Api.Client.RelicRarities r in Enum.GetValues(typeof(Assets.Api.Client.RelicRarities)))
+                            {
+                                if (!ids.ContainsKey(r)) continue;
+                                var a = ids[r];
+                                if (!string.IsNullOrEmpty(a)) byAsset[a] = m.Id;
+                            }
+                        }
+                        catch (Exception) { }
+                    }
+                }
+
+                var cards = UnityEngine.Object.FindObjectsOfType<Assets.GameUi.Maze.RelicSelection.Card.RelicCardComponent>();
+                if (cards == null) return "";
+                var list = new List<Assets.GameUi.Maze.RelicSelection.Card.RelicCardComponent>();
+                foreach (var c in cards) if (c != null) list.Add(c);
+                list.Sort((a, b) => string.CompareOrdinal(UiScan.PathOf(a.transform), UiScan.PathOf(b.transform)));
+
+                foreach (var c in list)
+                {
+                    long mid = 0;
+                    string asset = "";
+                    try
+                    {
+                        var icon = c.icon;
+                        if (icon != null && icon.iconArgs != null && icon.iconArgs.MainArgs != null
+                            && icon.iconArgs.MainArgs.RelicArgs != null)
+                            asset = icon.iconArgs.MainArgs.RelicArgs.AssetId ?? "";
+                    }
+                    catch (Exception) { }
+                    if (!string.IsNullOrEmpty(asset)) byAsset.TryGetValue(asset, out mid);
+                    // 兜底：有些版本的 AssetId 是 relic_1001 / 1001_R 这类带数字的 key
+                    if (mid == 0 && !string.IsNullOrEmpty(asset))
+                    {
+                        var mm = System.Text.RegularExpressions.Regex.Match(asset, @"(\d{3,})\s*$");
+                        if (mm.Success && long.TryParse(mm.Groups[1].Value, out var num) && validIds.Contains(num))
+                            mid = num;
+                    }
+                    // 再兜底：RelicCardComponent.icon.Id 有时就是 masterId
+                    if (mid == 0)
+                    {
+                        try
+                        {
+                            var icon = c.icon;
+                            if (icon != null && validIds.Contains(icon.Id)) mid = icon.Id;
+                        }
+                        catch (Exception) { }
+                    }
+
+                    string name = "";
+                    string detail = "";
+                    try { if (c.headText != null) name = c.headText.text ?? ""; } catch (Exception) { }
+                    try { if (c.detailText != null) detail = c.detailText.text ?? ""; } catch (Exception) { }
+                    name = (name ?? "").Replace("\t", " ").Replace("\n", " ").Replace("\r", " ").Trim();
+                    detail = (detail ?? "").Replace("\t", " ").Replace("\n", " ").Replace("\r", " ").Trim();
+
+                    sb.Append(c.OptionId).Append('\t')
+                      .Append(mid).Append('\t')
+                      .Append(asset).Append('\t')
+                      .Append(name).Append('\t')
+                      .Append(detail).Append('\t')
+                      .Append(UiScan.PathOf(c.transform)).Append('\n');
+                }
+            }
+            catch (Exception e) { sb.AppendLine("error: " + e.Message); }
+            return sb.ToString();
+        }
+
         internal void ProbeRelicTable()
         {
             if (_probed) return;
@@ -1363,9 +1496,7 @@ namespace MLGG.AutoFarm
                     if (t.Text == null) continue;
                     var s = ShopScreen.StripTags(t.Text);
                     if (s.Length == 0) continue;
-                    if (s.IndexOf("DEFEAT", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                        s.IndexOf("战斗失败", StringComparison.Ordinal) >= 0 ||
-                        s.IndexOf("敗北", StringComparison.Ordinal) >= 0)
+                    if (TextMap.IsDefeat(s))
                     {
                         defeat = true;
                         break;

@@ -170,6 +170,7 @@ local S = {
     depth = 0,          -- 当前第几格
     max_depth = 0,      -- 这次迷宫总共几格
     relics = {},        -- 自己选过的遗物名
+    relic_mids = {},    -- 自己选过的遗物 masterId（名字随版本变，ID 不变）
     last_screen = "",
     relic_picks = {},
     area_runs = {},         -- 每区域总局数（本次会话）

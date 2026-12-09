@@ -10,6 +10,7 @@ maze/20_shop.lua
 maze/30_on_screen.lua
 maze/40_config.lua
 maze/45_helper_meta.lua
+maze/46_relic_mid.lua
 maze/50_decision.lua
 maze/60_scout.lua
 maze/70_shop_floor.lua

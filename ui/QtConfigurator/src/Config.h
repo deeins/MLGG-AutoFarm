@@ -59,6 +59,8 @@ struct AppConfig
 {
     int version = 2;
     QString activeDungeon;
+    // 文本适配表：auto / official-cn / jp / fan-cn / custom
+    QString textProfile = "auto";
     QVector<Dungeon> dungeons;
 };
 
