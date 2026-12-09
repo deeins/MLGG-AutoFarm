@@ -15,6 +15,13 @@
 - 结算失败识别改为 `TextMap.IsDefeat()`，同时认 `DEFEAT / 战斗失败 / 敗北 / 击败 / 战败`。
 - 商店「持有数」「今日购买次数」「强化/购买」识别同时兼容日文与常见汉化写法。
 
+### 修复
+
+- 修复遗物选择约 8-10 秒才动作：`relic_cards_dump` 解析用了 Lua 的 `(.-)\t`，
+  长遗物描述会触发 MoonSharp `pattern too complex`，`handle_relic` 每轮报错，
+  直到 8 秒超时才交回 `rules.txt`。改为 plain `string.find` 分割，并给解析加
+  `pcall` 兜底；解析失败时继续用文本扫描，不再卡 8 秒。
+
 ### 评分不再依赖翻译名
 
 - 角色评分本来就按 `masterId`（`helper_meta` 第一优先级），这里确认并补齐文档。

@@ -496,6 +496,23 @@ local function score_relic(card, context)
     return sc, hits
 end
 
+local function split_tabs(line)
+    -- 不用 (.-)\t：遗物描述很长时 MoonSharp 会抛 "pattern too complex"。
+    -- plain find 分割，O(n)，也不会回溯。
+    local f = {}
+    local start = 1
+    while true do
+        local pos = line:find("\t", start, true)
+        if not pos then
+            f[#f + 1] = line:sub(start)
+            break
+        end
+        f[#f + 1] = line:sub(start, pos - 1)
+        start = pos + 1
+    end
+    return f
+end
+
 local function read_relic_cards()
     local cards = {}
     local function slot_of(path)
@@ -529,32 +546,36 @@ local function read_relic_cards()
     if relic_cards_dump then
         local ok, txt = pcall(relic_cards_dump)
         if ok and type(txt) == "string" then
-            local dumped = {}
-            for line in txt:gmatch("[^\r\n]+") do
-                local f = {}
-                for seg in (line .. "\t"):gmatch("(.-)\t") do f[#f + 1] = seg end
-                if #f >= 3 then
-                    local path = f[6] or ""
-                    local opt = tonumber(f[1])
-                    local slot = (path ~= "" and slot_of(path)) or (opt and opt + 1) or nil
-                    if slot then
-                        dumped[slot] = {
-                            slot = slot,
-                            mid = tonumber(f[2]) or 0,
-                            name = strip_tags(f[4] or ""),
-                            detail = strip_tags(f[5] or ""),
-                            btn = path ~= "" and path or nil,
-                        }
+            local okParse, errParse = pcall(function()
+                local dumped = {}
+                for line in txt:gmatch("[^\r\n]+") do
+                    local f = split_tabs(line)
+                    if #f >= 3 then
+                        local path = f[6] or ""
+                        local opt = tonumber(f[1])
+                        local slot = (path ~= "" and slot_of(path)) or (opt and opt + 1) or nil
+                        if slot then
+                            dumped[slot] = {
+                                slot = slot,
+                                mid = tonumber(f[2]) or 0,
+                                name = strip_tags(f[4] or ""),
+                                detail = strip_tags(f[5] or ""),
+                                btn = path ~= "" and path or nil,
+                            }
+                        end
                     end
                 end
-            end
-            for slot, d in pairs(dumped) do
-                local c = cards[slot] or { slot = slot }
-                if (c.name or "") == "" then c.name = d.name end
-                if (c.detail or "") == "" then c.detail = d.detail end
-                c.mid = d.mid
-                c.btn = c.btn or d.btn
-                cards[slot] = c
+                for slot, d in pairs(dumped) do
+                    local c = cards[slot] or { slot = slot }
+                    if (c.name or "") == "" then c.name = d.name end
+                    if (c.detail or "") == "" then c.detail = d.detail end
+                    c.mid = d.mid
+                    c.btn = c.btn or d.btn
+                    cards[slot] = c
+                end
+            end)
+            if not okParse then
+                logf("relic_cards_dump 解析失败，退回文本扫描: %s", tostring(errParse))
             end
         end
     end
