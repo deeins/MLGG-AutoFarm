@@ -7,6 +7,23 @@ local SETTLE_BAD = { "失败", "敗北", "撤退", "中断", "未达成", "未�
 function on_screen(name)
     if name ~= "迷宫结算" then return end
 
+    -- 先按深度判断：depth == max 就是正常通关。结算页可能保留预加载的
+    -- 「战斗失败/撤退」文字，不能据此判失败。
+    local depth, maxd
+    for _, it in ipairs(text_items()) do
+        local p = it.path or ""
+        if p:find("MazeSearchResult", 1, true)
+            and p:find("/ProgressInfo/Container/Progress/Container/Text", 1, true) then
+            local a, b = tostring(it.text or ""):match("(%d+)%s*/%s*(%d+)")
+            if a then depth, maxd = tonumber(a), tonumber(b) end
+            break
+        end
+    end
+    if depth and maxd and depth >= maxd then
+        log(string.format("到达迷宫结算（已完成 %d/%d）", depth, maxd))
+        return
+    end
+
     local hits = {}
     for _, s in ipairs(texts()) do
         local str = tostring(s)

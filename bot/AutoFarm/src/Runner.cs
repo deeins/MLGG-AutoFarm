@@ -1505,6 +1505,19 @@ namespace MLGG.AutoFarm
 
                 // 结果图只在结算页扫，避免平时每帧遍历 Image
                 var activeId = ActiveDungeonId();
+                // 迷宫结算页会保留预加载的「战斗失败」文字；即使正常通关也可能扫到，
+                // 是否失败由 Lua 按深度（depth/max）判定，这里不要把结算页残留文案当 DEFEAT。
+                if (defeat && activeId == "maze")
+                {
+                    foreach (var t in _texts)
+                    {
+                        if (t.Path != null && t.Path.IndexOf("MazeSearchResult", StringComparison.OrdinalIgnoreCase) >= 0)
+                        {
+                            defeat = false;
+                            break;
+                        }
+                    }
+                }
                 if (!defeat && activeId == "battle" && AnyContains("Result Navigation"))
                 {
                     float now = Time.unscaledTime;

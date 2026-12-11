@@ -13,6 +13,14 @@ qt_add_executable(AutoFarmConfigurator WIN32
     src/MainWindow.h
     src/Config.cpp
     src/Config.h
+    src/ScoringClient.cpp
+    src/ScoringClient.h
+    src/ScoringModel.cpp
+    src/ScoringModel.h
+    src/ScoringPage.cpp
+    src/ScoringPage.h
+    src/ScoringDelegate.cpp
+    src/ScoringDelegate.h
 )
 
 qt_add_resources(AutoFarmConfigurator "theme"

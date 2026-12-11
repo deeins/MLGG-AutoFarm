@@ -65,6 +65,7 @@
 | `73-SUPPORT-STRATEGY.md` | 支援/外援选取策略：触发、评分、编成规则、待办 |
 | `74-PRESCORE-PLAN.md` | 支援预评分与类型/属性池选择（规划） |
 | `75-SCORING-TABLES.md` | **三张评分表**（遗物 / 路线 / 角色）：xlsx 维护 → 导入脚本 → Lua 的完整流程、字段说明、排障 |
+| `76-SCORING-UI.md` | **评分表 UI 技术方案**（设计稿）：配置器内查看/编辑/排序/筛选/搜索，写回 xlsx 并一键应用 |
 | `80-BETTER-MUV-PORTING.md` | 桌面端竞品 Better-Muv 的可移植逻辑（失败恢复/进度心跳/规则校验/离线回放） |
 | `81-MOBILE-AUTOMAZE-PORTING.md` | 手机端 auto-maze 的可移植逻辑（单写者点击仲裁/期望态/锚点门控）与反例 |
 | `82-FORMATION-DESIGN.md` | 编队/外援/商店对照与实现方案（界面路径、组件字段、三条路线） |

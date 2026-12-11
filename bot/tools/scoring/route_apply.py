@@ -12,6 +12,10 @@ import argparse
 import os
 import sys
 
+# 嵌入式 Python（._pth 模式）不会把脚本目录放进 sys.path，这里显式加一下
+# 让 `import common / route_spec` 在打包运行时也能找到。
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
 import common
 import route_spec as S
 

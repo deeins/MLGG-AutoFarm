@@ -1,5 +1,5 @@
 {
-    "activeDungeon": "battle",
+    "activeDungeon": "maze",
     "dungeons": [
         {
             "enabled": true,
@@ -32,7 +32,7 @@
                     "max": 200,
                     "min": 1,
                     "type": "int",
-                    "value": "170"
+                    "value": "190"
                 }
             ],
             "shop": {
@@ -222,6 +222,13 @@
                             "enabled": true,
                             "items": [
                                 {
+                                    "enabled": true,
+                                    "maxLevel": false,
+                                    "name": "可爱技能报告II",
+                                    "percent": 100,
+                                    "targetLevel": 0
+                                },
+                                {
                                     "enabled": false,
                                     "maxLevel": false,
                                     "name": "勇猛技能报告II",
@@ -233,13 +240,6 @@
                                     "maxLevel": false,
                                     "name": "聪慧技能报告Ⅱ",
                                     "percent": 33,
-                                    "targetLevel": 0
-                                },
-                                {
-                                    "enabled": true,
-                                    "maxLevel": false,
-                                    "name": "可爱技能报告II",
-                                    "percent": 100,
                                     "targetLevel": 0
                                 },
                                 {
@@ -295,6 +295,7 @@
                     ]
                 },
                 "disabledCategories": [
+                    "mining",
                     "daily"
                 ],
                 "equipment": [
@@ -437,5 +438,6 @@
             "storyAuto": false
         }
     ],
+    "textProfile": "auto",
     "version": 2
 }

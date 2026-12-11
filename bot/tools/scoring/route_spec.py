@@ -1,4 +1,4 @@
-"""路线评分表的结构定义：Excel 的每一行 ↔ bot/scripts/maze/40_config.lua 里 MAZE 的一个字段。
+"""路线评分表的结构定义：Excel 的每一行 <-> bot/scripts/maze/40_config.lua 里 MAZE 的一个字段。
 
 导出（route_export.py）和导入（route_apply.py）都从这里取字段清单，
 所以加新参数只要在这里加一行，Excel 和导入逻辑都会自动带上。
@@ -91,6 +91,26 @@ TRUE_WORDS = {'true', '1', 'yes', 'y', '是', '开', 'on'}
 FALSE_WORDS = {'false', '0', 'no', 'n', '否', '关', 'off'}
 
 SWITCHES_KEYS = set(k for k, _d in SWITCHES)
+
+# ---- 数值范围（UI 输入限制 + 导入校验） ----
+# 口径：路线分在 0~100 量级；加成/扣分允许 -100~100；血量阈值 0~100；比率 0~1。
+BASE_RANGE = (0, 100)
+BONUS_RANGE = (-100, 100)
+
+
+def param_range(key):
+    """按参数语义给出合理区间。"""
+    if key == 'risk_early_fail_rate':
+        return (0.0, 1.0)
+    if key.endswith('_area'):
+        return (1, 999)
+    if key.endswith('_min_runs'):
+        return (0, 999)
+    if key.endswith('_hp'):
+        return (0, 100)
+    if key.startswith('boss_'):
+        return (0, 100)
+    return BONUS_RANGE
 
 
 def read_text(path=None):

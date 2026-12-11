@@ -11,6 +11,10 @@
 import argparse
 import os
 import sys
+
+# 嵌入式 Python（._pth 模式）不会把脚本目录放进 sys.path，这里显式加一下
+# 让 `import common / route_spec` 在打包运行时也能找到。
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from collections import Counter
 from datetime import datetime
 
@@ -80,12 +84,28 @@ def read_xlsx(path=None):
     tier_score = {k: v for (g, k), v in rules.items() if g == '评级'}
 
     # ---- 角色 ----
+    # 列位置按表头名解析：表格可能被人插列（比如「总分」），写死列号会错位。
+    ws = wb[S.SHEET_CHARS]
+    header = [_text(c.value) for c in ws[1]]
+    need = list(S.COL_NAME_MAP.values()) + list(S.WEIGHT_TITLE.values())
+    missing = [t for t in need if t not in header]
+    if missing:
+        _fail(['「%s」页缺少列：%s' % (S.SHEET_CHARS, '、'.join(missing))])
+    C = {k: header.index(t) for k, t in S.COL_NAME_MAP.items()}
+    W = {r: header.index(t) for r, t in S.WEIGHT_TITLE.items()}
+
+    def cell(row, key):
+        i = C[key]
+        return row[i] if len(row) > i else None
+
+    def wcell(row, role):
+        i = W[role]
+        return row[i] if len(row) > i else None
+
     records = []
-    for row in wb[S.SHEET_CHARS].iter_rows(min_row=2, values_only=True):
-        if len(row) <= S.COL_TITLE:
-            continue
-        title = _text(row[S.COL_TITLE])
-        mid_raw = row[S.COL_MID]
+    for row in ws.iter_rows(min_row=2, values_only=True):
+        title = _text(cell(row, 'title'))
+        mid_raw = cell(row, 'mid')
         if not title and mid_raw in (None, ''):
             continue
         try:
@@ -96,15 +116,16 @@ def read_xlsx(path=None):
         if not title:
             errors.append('角色ID %s 缺「称号」（HELPER_META 靠它匹配）' % mid)
             continue
+        raw_enabled = cell(row, 'enabled')
         try:
-            enabled = _to_bool(row[S.COL_ENABLED] if len(row) > S.COL_ENABLED else True)
+            enabled = _to_bool(raw_enabled if raw_enabled is not None else True)
         except ValueError as exc:
             errors.append('角色 %s 的「启用」不是 TRUE/FALSE：%r' % (title, exc.args[0]))
             continue
         if not enabled:
             continue
 
-        role = _text(row[S.COL_ROLE]).lower() or 'dps'
+        role = _text(cell(row, 'role')).lower() or 'dps'
         if role not in S.ROLES:
             errors.append('角色「%s」的主定位不认识：%r（只能是 %s）'
                           % (title, role, '/'.join(S.ROLES)))
@@ -112,8 +133,8 @@ def read_xlsx(path=None):
 
         weights = {}
         bad_w = False
-        for i, r in enumerate(S.ROLES):
-            v = row[S.COL_WEIGHTS + i] if len(row) > S.COL_WEIGHTS + i else None
+        for r in S.ROLES:
+            v = wcell(row, r)
             if v in (None, ''):
                 weights[r] = 0.0
                 continue
@@ -128,13 +149,13 @@ def read_xlsx(path=None):
             weights[role] = 1.0
         weights = {k: v for k, v in weights.items() if v > 0}
 
-        tier = _text(row[S.COL_TIER]) or '—'
+        tier = _text(cell(row, 'tier')) or '—'
         if tier not in S.TIERS:
             errors.append('角色「%s」的评级不认识：%r（只能是 %s）'
                           % (title, tier, '/'.join(S.TIERS)))
             continue
 
-        rating_raw = row[S.COL_RATING] if len(row) > S.COL_RATING else None
+        rating_raw = cell(row, 'rating')
         if rating_raw in (None, ''):
             rating = S.tier_default_rating(tier, tier_score)
         else:
@@ -144,25 +165,25 @@ def read_xlsx(path=None):
                 errors.append('角色「%s」的评分不是数字：%r' % (title, rating_raw))
                 continue
 
-        special_raw = row[S.COL_SPECIAL] if len(row) > S.COL_SPECIAL else None
+        special_raw = cell(row, 'special')
         try:
             special = 0 if special_raw in (None, '') else int(round(float(special_raw)))
         except (TypeError, ValueError):
             errors.append('角色「%s」的特殊加成不是数字：%r' % (title, special_raw))
             continue
 
-        aliases = [a.strip() for a in _text(row[S.COL_ALIAS]).split('|') if a.strip()]
+        aliases = [a.strip() for a in _text(cell(row, 'alias')).split('|') if a.strip()]
         records.append({
             'mid': mid,
             'title': title,
-            'name': _text(row[S.COL_NAME]),
+            'name': _text(cell(row, 'name')),
             'aliases': aliases,
             'role': role,
             'roles': weights,
             'tier': tier,
             'rating': rating,
             'special': special,
-            'notes': _text(row[S.COL_NOTES]),
+            'notes': _text(cell(row, 'notes')),
         })
 
     if errors:

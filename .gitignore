@@ -44,6 +44,14 @@ third_party/bepinex/
 *.swp
 Thumbs.db
 desktop.ini
+__pycache__/
+
+# ---- 评分表写回备份（scoring_api apply 时自动生成） ----
+bot/data/scoring/.backup/
+
+# ---- 随包 Python 运行时（约 13MB，用脚本生成，不进 git） ----
+# 重新生成：pwsh -File bot/tools/scoring/make_python_runtime.ps1
+bot/tools/python/
 
 # ---- 注意 ----
 # bot/dist/ 下的 MLGG.AutoFarm.dll、logic.lua、rules.txt、config.json

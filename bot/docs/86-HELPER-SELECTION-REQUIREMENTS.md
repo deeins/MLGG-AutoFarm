@@ -272,9 +272,9 @@ A/B 实验（每项 1 晚，约 100 局）：
 
 | 问题 | 位置 | 处理 |
 |---|---|---|
-| 每个槽位都重拷整张 `IMemoryDB.Characters` | `DumpPartySlots` | 每次 dump 建一次 `masterId -> [(level,power,id)]` 索引 |
+| 每个槽位都重拷整张角色表 | `DumpPartySlots` | 每次 dump 建一次 `masterId -> [(level,power,id)]` 索引 |
 | 面板里每个角色都全表扫描一次 | `DumpAvailableCharacters` | 同上，一次建索引后 O(1) 查询 |
-| 每次 dump 都 `FindObjectOfType<LifetimeScope>` | `GetMemoryDB` | 缓存 `IMemoryDB` 2 秒 |
+| 每次 dump 都重新解析角色表服务 | `GetMemoryDB` | 缓存角色表服务 2 秒 |
 | 每个 dump 强制 `RefreshCharacters`（有的地方两次） | `DumpAvailableCharacters` / `FindHelperCharacterId` | 1 秒节流，避免反复重建可选角色列表 |
 | `FindObjectsOfType<IconBase>()` 扫全场景 | `DumpHelperCandidates` / `HelperClick` | 限定到 `MazeHelperDecisionComponent` 子树 |
 | 读槽位时同时跑 `party_dump` + `formation_dump` | Lua `read_party_slots` | `party_dump` 直接带 name/type/attr/pos，省掉 `formation_dump` |

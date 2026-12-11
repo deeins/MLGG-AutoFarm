@@ -1,4 +1,4 @@
-"""角色评分表的结构定义：characters.xlsx ↔ maze/45_helper_meta.lua 的 HELPER_META / HELPER_SCORE_CFG。
+"""角色评分表的结构定义：characters.xlsx <-> maze/45_helper_meta.lua 的 HELPER_META / HELPER_SCORE_CFG。
 
 - 「角色评分」页：每个角色一行（评级、评分、定位权重、特殊加成）
 - 「评分规则」页：四张全局换算表（主定位 / 稀有度 / 评级 / 属性）
@@ -49,14 +49,14 @@ RULE_GROUPS = [
         ('B', 15, ''),
         ('C', 5, ''),
         ('D', 0, ''),
-        ('—', 20, '未评级'),
+        ('—', 0, '未评级（版本里一律当弱，给 0）'),
     ]),
     ('属性', [
-        ('Cute', 20, '可爱'),
-        ('Smart', 10, '聪慧'),
-        ('Shy', -10, '害羞'),
+        ('Cute', 0, '可爱'),
+        ('Smart', 0, '聪慧'),
+        ('Shy', 0, '害羞'),
         ('Aggressive', 0, '勇猛'),
-        ('Comical', 5, '逗趣'),
+        ('Comical', 0, '逗趣'),
         ('Clever', 0, '机敏'),
     ]),
 ]
@@ -75,6 +75,17 @@ RULE_GROUP_ORDER = [g[0] for g in RULE_GROUPS]
 RULE_KEYS = [(g, k) for g, items in RULE_GROUPS for k, _d, _doc in items]
 RULE_DEFAULTS = {(g, k): d for g, items in RULE_GROUPS for k, d, _doc in items}
 RULE_DOC = {(g, k): doc for g, items in RULE_GROUPS for k, _d, doc in items}
+
+# 读表时按表头名定位列（用户可能在 Excel 里插列，比如「总分」）。
+COL_NAME_MAP = {
+    'mid': '角色ID', 'title': '称号', 'name': '名字', 'alias': '别名',
+    'role': '主定位', 'tier': '评级', 'rating': '评分', 'special': '特殊加成',
+    'notes': '备注', 'enabled': '启用',
+}
+WEIGHT_TITLE = {
+    'dps': '输出权重', 'tank': '坦克权重',
+    'support': '辅助权重', 'control': '控制权重',
+}
 
 
 def cfg_from_rules(rules):

@@ -148,9 +148,9 @@ local RARITY_SCORE = SCORE_CFG.rarity or {
     LR = 50,
     unknown = 20,
 }
--- 角色评级（GameKee LR 榜：EX/S/A/B/C/D；未评级按 20）
+-- 角色评级（GameKee LR 榜：EX/S/A/B/C/D；未评级按 0——版本里未评级一律当弱）
 local TIER_SCORE = SCORE_CFG.tier
-    or { EX = 50, SS = 50, ["S+"] = 45, S = 40, A = 30, B = 15, C = 5, D = 0, ["—"] = 20 }
+    or { EX = 50, SS = 50, ["S+"] = 45, S = 40, A = 30, B = 15, C = 5, D = 0, ["—"] = 0 }
 -- HELPER_META 由 bot/tools/scoring/char_apply.py 从 bot/data/scoring/characters.xlsx 生成，
 -- 见 maze/45_helper_meta.lua（bundle 中排在 80_helper.lua 前面）。
 -- 不要再在这里手写映射表；改 Excel 后双击 bot/tools/导入角色评分.cmd。
@@ -281,7 +281,7 @@ end
 local POOL_TYPE_ORDER = { "Physical", "EN", "Agility" }
 local POOL_ATTR_ORDER = { "Cute", "Smart", "Shy", "Aggressive", "Comical", "Clever" }
 local ATTR_BONUS = SCORE_CFG.attr
-    or { Cute = 20, Smart = 10, Shy = -10, Aggressive = 0, Comical = 5, Clever = 0 }
+    or { Cute = 0, Smart = 0, Shy = 0, Aggressive = 0, Comical = 0, Clever = 0 }
 
 local function char_dump_score(c)
     local meta = helper_meta(c.name, c.mid)

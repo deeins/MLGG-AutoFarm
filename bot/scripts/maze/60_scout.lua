@@ -88,15 +88,9 @@ local function scout_settle()
     end
     if not depth then return end
     settle_logged = true
-    local failed = false
-    for _, it in ipairs(text_items()) do
-        local t = strip_tags(it.text or "")
-        for _, k in ipairs(SETTLE_BAD) do
-            if t:find(k, 1, true) then failed = true; break end
-        end
-        if failed then break end
-    end
-    if maxd and depth < maxd then failed = true end
+    -- 以深度为准：depth == max 就是正常通关。结算页可能保留预加载的
+    -- 「战斗失败/撤退」等文字，不能据此判失败（会误报并弹 DEFEAT）。
+    local failed = (maxd and depth and depth < maxd) or false
     tr("结算：区域=%s 深度=%d/%d 击杀=%s 最终矿=%s 商店花费=%d 末血=%d%% failed=%s buys=%d",
         tostring(area), depth, maxd, tostring(kills), tostring(ore), S.spent or 0, avg_hp(),
         tostring(failed), S.buys or 0)

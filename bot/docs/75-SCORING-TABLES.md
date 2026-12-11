@@ -7,7 +7,8 @@
 - 入口：`bot/tools/*.cmd`，双击即可
 
 > 相关：[60-MAZE-DECISION.md](60-MAZE-DECISION.md)（决策层怎么用这些分）、
-> [73-SUPPORT-STRATEGY.md](73-SUPPORT-STRATEGY.md)（角色评分怎么参与外援选择）。
+> [73-SUPPORT-STRATEGY.md](73-SUPPORT-STRATEGY.md)（角色评分怎么参与外援选择）、
+> [76-SCORING-UI.md](76-SCORING-UI.md)（在配置器里直接编辑这些表的技术方案）。
 
 ---
 
@@ -59,7 +60,10 @@ bot/
 │   │   ├─ route_export.py       路线：Lua → xlsx
 │   │   ├─ route_apply.py        路线：xlsx → Lua
 │   │   ├─ char_spec.py          角色：表结构 / 评分规则定义
-│   │   └─ char_apply.py         角色：xlsx → 45_helper_meta.lua
+│   │   ├─ char_apply.py         角色：xlsx → 45_helper_meta.lua
+│   │   ├─ scoring_api.py        给配置器用的 JSON 接口（dump/preview/apply）
+│   │   ├─ make_python_runtime.ps1  生成随包 Python（bot/tools/python，约 13.5MB）
+│   │   └─ tests/                scoring_api 的自测（unittest）
 │   ├─ 导入遗物评级.cmd
 │   ├─ 导入路线评分.cmd
 │   ├─ 导出路线评分.cmd
@@ -149,6 +153,7 @@ ID 用来生成 `maze/46_relic_mid.lua` 的 `RELIC_SCORE_BY_MID` 和 `RELIC_TAGS
 | `路线加权` | 36 个阈值/加减分（按 RISKY / RISK_EARLY / REST / BATTLE / EVENT / HELP / BOSS 分组） |
 | `开关` | `route_on` / `event_on` / `help_on` / `help_hard_only` / `shop_on`（TRUE/FALSE） |
 | `说明` | 完整评分公式（就是 `choose_route` 的实现摘要） |
+| `备注` | 三个页末尾都有一列，纯记录、不参与计算（可写） |
 
 ### 评分概况
 
@@ -192,17 +197,18 @@ ID 用来生成 `maze/46_relic_mid.lua` 的 `RELIC_SCORE_BY_MID` 和 `RELIC_TAGS
 
 | 列 | 说明 |
 |---|---|
-| 角色ID | `CharacterMaster.Id`，唯一键 |
-| 称号 | 完整称号，HELPER_META 按它精确匹配（必须全表唯一） |
-| 名字 | 角色名；全表唯一时会自动加入匹配别名 |
-| 别名 | 短名/别名，竖线分隔 |
+| 角色ID | 游戏内角色 master ID，唯一键（只读，UI 隐藏） |
+| 称号 | 完整称号，HELPER_META 按它精确匹配（必须全表唯一；只读） |
+| 名字 | 角色名；全表唯一时会自动加入匹配别名（只读） |
+| 别名 | 短名/别名，竖线分隔（只读） |
 | 主定位 | `dps` / `tank` / `support` / `control` |
-| 输出/坦克/辅助/控制权重 | 0~1 的复合定位；四个都是 0 时自动给主定位 1.0 |
+| 输出/坦克/辅助/控制权重 | 0~1 的复合定位；四个都是 0 时自动给主定位 1.0（只读，未实装） |
 | 评级 | `EX/SS/S+/S/A/B/C/D/—` |
-| 评分 | 数值；**留空**则按「评分规则」页的评级换算 |
-| 特殊加成 | 额外加分，默认 0 |
-| 备注 | 不参与计算 |
-| 启用 | FALSE 的行不写进 Lua |
+| 评分 | 评级换算值（= 规则表），**派生字段**；想微调请改「特殊加成」 |
+| 特殊加成 | 额外加分，默认 0；范围 **-50~50**，这是唯一的手调入口 |
+| 总分 | `=SUM(评分:特殊加成)` 的公式列；**UI 会自己算**（xlsx 没缓存值时也能显示），只读 |
+| 备注 | 不参与计算（可写） |
+| 启用 | FALSE 的行不写进 Lua（可写） |
 
 ### 「评分规则」页
 
@@ -212,11 +218,20 @@ ID 用来生成 `maze/46_relic_mid.lua` 的 `RELIC_SCORE_BY_MID` 和 `RELIC_TAGS
 |---|---|
 | 主定位 | dps 50 / tank 30 / support 20 / control 25 / unknown 20 |
 | 稀有度 | R 5, R+ 8, SR 12, SR+ 15, SSR 30, SSR+ 35, UR 40, UR+ 45, LR 50, unknown 20 |
-| 评级 | EX 50, SS 50, S+ 45, S 40, A 30, B 15, C 5, D 0, — 20 |
-| 属性 | Cute 20, Smart 10, Shy −10, Aggressive 0, Comical 5, Clever 0 |
+| 评级 | EX 50, SS 50, S+ 45, S 40, A 30, B 15, C 5, D 0, — 0（未评级一律当弱） |
+| 属性 | 全部 0（2026-12 起中性化;之前是 Cute 20 / Smart 10 / Shy −10 / Comical 5） |
 
 角色分 = 主定位分 + 稀有度分 + 评级分 + 战力/1000 + 特殊加成；
 外援候选还会叠加队伍状态（减员/低血时 +坦克/辅助，健康时 +输出、−坦克）。
+
+> 「属性」那组**不参与角色评分**，只在 `80_helper.lua` 的 `choose_pool` 里当偏好偏置：
+> 外援选人时要先点某个「属性」筛选页，`该属性池评分和 + 属性偏好分` 决定先翻哪个池。
+> 之前那组数没有可复现的推导，且和现有角色数据对不上（Shy 平均分最高却是 −10），
+> 现已全部设为 0，等价于「纯按池内评分选」。想恢复偏好改这张表 + 重新导入即可。
+
+> **设计约定（P2 编辑功能）**：这张页的数值只读，是常量；角色页「评级」是唯一入口，
+> 「评分」由评级换算得到（派生只读），想微调就改「特殊加成」。
+> 也就是说：**改评级 → 分数变；改规则 → 所有用该评级的角色变**。
 
 ### 匹配优先级
 
@@ -298,3 +313,44 @@ python bot/tools/scoring/relic_build.py
 5. 重编译 DLL → 关游戏 → 换 DLL → 重启。
 
 注意：即使做了，xlsx 仍然要先转成 JSON；而且重载照样会重置运行状态。
+
+---
+
+## 12. 校验（check）
+
+不改任何文件，只读检查：
+
+`at
+python bot/tools/scoring/scoring_api.py check            :: 三张表
+python bot/tools/scoring/scoring_api.py check --table chars
+`
+
+检查项：结构（未知参数/缺行/非数字/枚举拼错）、重复键（角色ID/称号/遗物名）、
+数值范围（基础分 0~100、特殊加成 -50~50、路线参数按语义）、
+评分与评级是否一致（不一致只提示，不报错）。
+
+输出 JSON（ok + 每张表的 errors/warnings）；有问题时退出码 6。
+配置器「评分表」页右上角的「校验」按钮跑的是同一条命令。
+
+### 只重建、不写表
+
+```bat
+python bot/tools/scoring/scoring_api.py sync --table relics
+python bot/tools/scoring/scoring_api.py sync --table relics --allow-drop
+```
+
+- `sync` 只跑导入脚本（重写 Lua + 重建 dist），不碰 xlsx；配置器保存失败后的「允许删除并重建」用的就是它；
+- `--allow-drop`：**Excel 里删掉了、Lua 里还有的条目**默认会报错保护（防止手滑删行）；确认要删才加这个参数。
+
+## 13. 字段权限（只读 / 可写）
+
+| 表 | 可写 | 只读（开发者维护） |
+|---|---|---|
+| 遗物 | 评级、备注 | 名称/描述/机制标签/自动分类/被选择次数/ID/稀有度 |
+| 路线 | 基础分、数值、开关、备注 | 路线类型/名称/说明、参数名/作用 |
+| 角色 | 评级、特殊加成、备注、启用 | 角色ID、称号、名字、别名、主定位、四个权重、评分（派生）、总分 |
+| 评分规则 | — | 全部 |
+
+- 表头带 ✎ 的是可写列，配置器里**双击**即可编辑；「保存」会先列出 diff、再写回 xlsx 并重建 dist。
+- 只读列是开发者维护的键/说明/派生值，**新增行或改只读数据请直接改 xlsx 再导入**。
+- 范围：特殊加成 -50~50；路线基础分 0~100；路线参数按语义（血量 0~100、比率 0~1、区域 1~999、增减分 -100~100）。

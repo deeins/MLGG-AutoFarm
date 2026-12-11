@@ -110,7 +110,7 @@ $removedAll = @($tgtHash.Keys | Where-Object { -not $srcHash.ContainsKey($_) } |
 $extra = @($removedAll | Where-Object { -not ($Keep -contains $_) -and -not ($Keep -contains (Split-Path -Leaf $_)) } | Sort-Object)
 
 # 统计被过滤掉的东西（给个规模感，证明没漏拷源码）
-$allSrc = @(Get-ChildItem -LiteralPath $root -Recurse -File -Force)
+$allSrc = @(Get-ChildItem -LiteralPath $root -Recurse -File -Force -ErrorAction SilentlyContinue)
 $excluded = @($allSrc | Where-Object { -not (Test-SourcePath ($_.FullName.Substring($root.Length + 1))) })
 
 Info ("工作区：{0} 个文件，源码范围内 {1} 个；被过滤 {2} 个（构建产物/日志/发布包）" -f $allSrc.Count, $srcFiles.Count, $excluded.Count)

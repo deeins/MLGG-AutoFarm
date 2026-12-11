@@ -16,6 +16,7 @@ class QDialog;
 class QPlainTextEdit;
 class QComboBox;
 class QCheckBox;
+class ScoringPage;
 
 class MainWindow : public QMainWindow
 {
@@ -25,6 +26,8 @@ public:
     explicit MainWindow(QWidget *parent = nullptr);
     ~MainWindow() override;
     void selectCategory(int index);
+    // 打开「评分表」页；table 为空时用页面当前选择的表
+    void showScoring(const QString &table = QString(), int sheet = -1);
 
 protected:
     void mousePressEvent(QMouseEvent *e) override;
@@ -130,6 +133,10 @@ private:
 
     QVector<QPushButton *> m_navButtons;
     QVector<QPushButton *> m_catButtons;
+
+    // 评分表页（懒创建，切走后保留，避免每次重建丢失状态）
+    ScoringPage *m_scoringPage = nullptr;
+    QPushButton *m_btnScoring = nullptr;
 
     QWidget *m_itemsHost = nullptr;
     QVBoxLayout *m_itemsLayout = nullptr;

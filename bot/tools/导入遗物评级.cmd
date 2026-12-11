@@ -12,6 +12,8 @@ setlocal
 cd /d "%~dp0..\.."
 
 set "PY="
+call :try "%~dp0python\python.exe"
+if defined PY goto :found
 call :try "%~dp0..\..\.venv\Scripts\python.exe"
 if defined PY goto :found
 for /d %%D in ("%USERPROFILE%\.dsh\dsh-runtimes\*") do (
@@ -25,8 +27,8 @@ if defined PY goto :found
 
 echo.
 echo [ERROR] No Python with openpyxl found.
-echo         System python may be missing openpyxl. Try:
-echo             python -m pip install openpyxl
+echo         Expected the bundled runtime at: bot\tools\python\python.exe
+echo         Or run: python -m pip install openpyxl
 echo.
 pause
 exit /b 1

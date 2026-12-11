@@ -182,6 +182,8 @@ function Test-SourcePath {
     if ($r -match '(^|\\)(\.tmp|\.nuget|\.dotnet_home|bin|obj|__pycache__)(\\|$)') { return $false }
     if ($r -match '\.pyc$') { return $false }
     if ($r -match '^bot\\stage2[^\\]*(\\|$)' -or $r -match '^bot\\logs(\\|$)') { return $false }
+    if ($r -match '^bot\\tools\\python(\\|$)') { return $false }   # 随包 Python（脚本生成，约 13.5MB）
+    if ($r -match '^bot\\data\\scoring\\\.backup(\\|$)') { return $false }  # 评分表自动备份
     if ($r -match '^ui\\QtConfigurator\\build[^\\]*\\') { return $false }   # 目录，不能误伤 build.bat
     if ($r -match '^dist(\\|$)' -or $r -match '^third_party\\bepinex(\\|$)') { return $false }
     if ($r -eq '_dsh_list.txt') { return $false }
@@ -210,6 +212,7 @@ function Get-RepoSourceFiles {
 
     if (-not $RepoRoot) { throw 'Get-RepoSourceFiles 需要 -RepoRoot' }
     $RepoRoot = (Resolve-Path -LiteralPath $RepoRoot).Path
-    Get-ChildItem -LiteralPath $RepoRoot -Recurse -File -Force |
+    $files = Get-ChildItem -LiteralPath $RepoRoot -Recurse -File -Force -ErrorAction SilentlyContinue
+    $files |
         Where-Object { Test-SourcePath ($_.FullName.Substring($RepoRoot.Length + 1)) }
 }

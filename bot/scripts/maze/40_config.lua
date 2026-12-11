@@ -100,7 +100,7 @@ local MAZE = {
     -- 路线类型基础分（越大越想走）。可被队伍状态修正
     -- RISKY_BATTLE=60：风险战给矿多，满血优先；低血/Boss 前由 choose_route 扣分让位
     -- BOSS_BATTLE 结束会给「增援」，所以比普通 BATTLE 更值；SHOP 能买遗物，价值也上调
-    route_score = { EVENT = 70, REST = 55, SHOP = 62, BOSS_BATTLE = 66, BATTLE = 50, HELP = 40, RISKY_BATTLE = 60 },
+    route_score = { EVENT = 40, REST = 55, SHOP = 30, BOSS_BATTLE = 66, BATTLE = 50, HELP = 40, RISKY_BATTLE = 60 },
     route_default_score = 40,
 
     -- ---------- 决策阈值（统一在这里调，别再在逻辑里写裸数字） ----------
@@ -126,7 +126,7 @@ local MAZE = {
     risky_synergy_bonus = 25,
     risky_elite_bonus = 20,
     -- 高难/低胜率：第一场 Boss 前避战发育
-    risk_early_avoid_area = 110,   -- 区域 >= 此值时算高难
+    risk_early_avoid_area = 100,   -- 区域 >= 此值时算高难
     risk_early_min_runs = 2,       -- 至少打过几局才看胜率
     risk_early_fail_rate = 0.5,    -- 前期失败率 >= 此值算「低胜率」
     risk_early_hp = 90,            -- 前期血量 >= 此值才算「够强」

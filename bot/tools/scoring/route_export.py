@@ -10,16 +10,21 @@ import argparse
 import os
 import sys
 
+# 嵌入式 Python（._pth 模式）不会把脚本目录放进 sys.path，这里显式加一下
+# 让 `import common / route_spec` 在打包运行时也能找到。
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
 import common
 import route_spec as S
 
 
-def build_workbook(state):
+def build_workbook(state, notes=None):
     from openpyxl import Workbook
     from openpyxl.styles import Alignment, Font, PatternFill, Border, Side
     from openpyxl.utils import get_column_letter
     from openpyxl.worksheet.datavalidation import DataValidation
 
+    notes = notes or {}
     wb = Workbook()
     head_fill = PatternFill('solid', fgColor='1F4E79')
     thin = Side(style='thin', color='BFBFBF')
@@ -40,11 +45,12 @@ def build_workbook(state):
     # ---- 1. 路线基础分 ----
     ws = wb.active
     ws.title = '路线基础分'
-    header = ['路线类型', '名称', '基础分', '什么时候会修正']
+    header = ['路线类型', '名称', '基础分', '什么时候会修正', '备注']
     for i, row in enumerate([header] + [
-            [name, label, state['routes'].get(name), doc]
+            [name, label, state['routes'].get(name), doc, notes.get(('base', name), '')]
             for name, label, doc in S.ROUTE_TYPES] + [
-            [S.DEFAULT_KEY, S.DEFAULT_LABEL, state['routes'].get(S.DEFAULT_KEY), S.DEFAULT_DOC]],
+            [S.DEFAULT_KEY, S.DEFAULT_LABEL, state['routes'].get(S.DEFAULT_KEY), S.DEFAULT_DOC,
+             notes.get(('base', S.DEFAULT_KEY), '')]],
             start=1):
         for col, v in enumerate(row, start=1):
             c = ws.cell(row=i, column=col, value=v)
@@ -53,14 +59,15 @@ def build_workbook(state):
                 c.alignment = Alignment(horizontal='center')
             elif col == 4:
                 c.alignment = wrap
-    style_header(ws, (header, [20, 18, 10, 62]))
+    style_header(ws, (header, [20, 18, 10, 62, 30]))
 
     # ---- 2. 路线加权参数 ----
     ws2 = wb.create_sheet('路线加权')
-    header2 = ['分组', '参数', '数值', '作用']
+    header2 = ['分组', '参数', '数值', '作用', '备注']
     rows2 = []
     for group, key, doc, _kind in S.PARAMS:
-        rows2.append([group, key, state['scalars'].get(key), doc])
+        rows2.append([group, key, state['scalars'].get(key), doc,
+                      notes.get(('params', key), '')])
     for i, row in enumerate([header2] + rows2, start=1):
         for col, v in enumerate(row, start=1):
             c = ws2.cell(row=i, column=col, value=v)
@@ -69,19 +76,20 @@ def build_workbook(state):
                 c.alignment = Alignment(horizontal='center')
             elif col == 4:
                 c.alignment = wrap
-    style_header(ws2, (header2, [18, 24, 10, 56]))
+    style_header(ws2, (header2, [18, 24, 10, 56, 30]))
 
     # ---- 3. 开关 ----
     ws3 = wb.create_sheet('开关')
-    header3 = ['开关', '值', '作用']
-    rows3 = [[key, bool(state['scalars'].get(key)), doc] for key, doc in S.SWITCHES]
+    header3 = ['开关', '值', '作用', '备注']
+    rows3 = [[key, bool(state['scalars'].get(key)), doc, notes.get(('switch', key), '')]
+             for key, doc in S.SWITCHES]
     for i, row in enumerate([header3] + rows3, start=1):
         for col, v in enumerate(row, start=1):
             c = ws3.cell(row=i, column=col, value=v)
             c.border = border
             if i > 1 and col == 2:
                 c.alignment = Alignment(horizontal='center')
-    style_header(ws3, (header3, [18, 10, 60]))
+    style_header(ws3, (header3, [18, 10, 60, 30]))
     dv = DataValidation(type='list', formula1='"TRUE,FALSE"', allow_blank=False,
                         showDropDown=False)
     dv.error = '填 TRUE 或 FALSE'
@@ -131,6 +139,34 @@ def build_workbook(state):
     return wb
 
 
+def _read_notes(path):
+    """导出会覆盖工作簿，先把用户写的「备注」按 (页, 键) 读出来保留。"""
+    if not os.path.exists(path):
+        return {}
+    try:
+        from openpyxl import load_workbook
+        wb = load_workbook(path, data_only=True)
+    except Exception:
+        return {}
+
+    specs = [('路线基础分', 0, 'base'), ('路线加权', 1, 'params'), ('开关', 0, 'switch')]
+    notes = {}
+    for sheet_name, key_col, prefix in specs:
+        if sheet_name not in wb.sheetnames:
+            continue
+        ws = wb[sheet_name]
+        header = [c.value for c in ws[1]]
+        if '备注' not in header:
+            continue
+        note_col = header.index('备注') + 1
+        for r in range(2, ws.max_row + 1):
+            key = ws.cell(r, key_col + 1).value
+            note = ws.cell(r, note_col).value
+            if key and note:
+                notes[(prefix, str(key).strip())] = str(note).strip()
+    return notes
+
+
 def main():
     ap = argparse.ArgumentParser(description='导出路线评分表')
     ap.add_argument('--out', default=S.XLSX)
@@ -154,7 +190,7 @@ def main():
     out_dir = os.path.dirname(args.out)
     if out_dir and not os.path.isdir(out_dir):
         os.makedirs(out_dir)
-    wb = build_workbook(state)
+    wb = build_workbook(state, _read_notes(args.out))
     wb.save(args.out)
     print('已导出 %s' % common.rel(args.out))
     print('  路线类型 %d 个 + 默认分，加权参数 %d 个，开关 %d 个'

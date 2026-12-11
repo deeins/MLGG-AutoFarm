@@ -1,4 +1,5 @@
 #include "MainWindow.h"
+#include "ScoringPage.h"
 
 #include <QtWidgets>
 
@@ -561,6 +562,18 @@ void MainWindow::buildNav()
         m_navButtons.append(b);
     }
 
+    m_navLayout->addSpacing(12);
+    auto *toolTitle = new QLabel(QStringLiteral("工具"), m_navBox);
+    toolTitle->setObjectName("NavTitle");
+    m_navLayout->addWidget(toolTitle);
+
+    m_btnScoring = new QPushButton(QStringLiteral("评分表"), m_navBox);
+    m_btnScoring->setObjectName("NavItem");
+    m_btnScoring->setCheckable(true);
+    m_btnScoring->setCursor(Qt::PointingHandCursor);
+    connect(m_btnScoring, &QPushButton::clicked, this, [this] { showScoring(); });
+    m_navLayout->addWidget(m_btnScoring);
+
     m_navLayout->addStretch();
 
     auto *hint = new QLabel(QStringLiteral("更多副本可在\nconfig.json 中扩展"), m_navBox);
@@ -583,6 +596,14 @@ void MainWindow::showDungeon(int index)
 {
     if (index < 0 || index >= m_cfg.dungeons.size())
         return;
+    if (m_btnScoring)
+        m_btnScoring->setChecked(false);
+    // 评分页切走时只摘下来，不销毁，回来时状态还在
+    if (m_scoringPage && m_content->widget() == m_scoringPage)
+    {
+        m_content->takeWidget();
+        m_scoringPage->setParent(nullptr);
+    }
     m_dungeonIndex = index;
     m_cfg.activeDungeon = m_cfg.dungeons[index].id;
     m_catIndex = 0;
@@ -682,6 +703,39 @@ void MainWindow::showDungeon(int index)
 
     if (d.hasShop)
         rebuildShop();
+}
+
+void MainWindow::showScoring(const QString &table, int sheet)
+{
+    for (QPushButton *b : m_navButtons)
+        b->setChecked(false);
+    if (m_btnScoring)
+        m_btnScoring->setChecked(true);
+
+    if (!m_scoringPage)
+    {
+        const QString root = QDir(m_distDir).absoluteFilePath(QStringLiteral("../.."));
+        m_scoringPage = new ScoringPage(root, this);
+    }
+
+    if (m_content->widget() != m_scoringPage)
+    {
+        if (QWidget *current = m_content->widget())
+        {
+            m_content->takeWidget();
+            current->deleteLater();
+        }
+        m_page = nullptr;
+        m_pageLayout = nullptr;
+        m_content->setWidget(m_scoringPage);
+    }
+
+    if (!table.isEmpty())
+        m_scoringPage->setTable(table);
+    if (sheet >= 0)
+        m_scoringPage->selectSheet(sheet);
+    else
+        m_scoringPage->reload();
 }
 
 QWidget *MainWindow::makeCard(const QString &title, QWidget *body)
