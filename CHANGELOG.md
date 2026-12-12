@@ -1,5 +1,48 @@
 # 更新记录
 
+## 未发布
+
+### 配置器自身多语言（日本語 / English）
+
+- 配置器界面支持 **中文 / 日本語 / English**：标题栏新增语言按钮，
+  切换后写设置并提示重启（可立即重启）；未设置时跟随系统语言，其余回落中文。
+  也可以用 `AutoFarmConfigurator.exe --lang ja` 强制指定。
+- 新增 `I18n` 模块与 `i18n/*.ts`（108 条文案，日/英均已完成）；
+  `QMessageBox` 的 OK/取消也随语言（打包内嵌 `qtbase_*.qm`）。
+- 语言设置存 exe 同目录的 `ui-language.txt`：受限账户/沙箱里注册表可能不可写
+  （`QSettings` 返回 `AccessError`，表现为「选了语言重启还是原样」）。
+- 字体按语言切换首选字族（日文 `Yu Gothic UI`、英文 `Segoe UI`），并保留 CJK 兜底。
+- 界面布局适配：参数标签、游戏文本下拉按内容自适应；最小窗口 1000×620，
+  三语言 × 1120×740 / 1000×620 截图验证无截断。
+
+### 多版本适配：新增繁體中文 / English
+
+- 新增 `textmap/zh-tw.json`、`textmap/en.json`；配置器「游戏文本」下拉增加
+  「繁體中文」「English」（原「文本」改名「游戏文本」，避免和界面语言混淆）。
+- `TextMap` 支持 `ignoreCase` / `normalizeWidth` / `normalizeWhitespace` / `passthrough`，
+  新增 `textmap_unmapped.txt`（记录没命中映射的 UI 原文，按语言补表用）。
+
+### config v3：商品内置 ID + 名称目录
+
+- `config.json` v3 给商品/子类/模式加稳定 `id`（`items[].id`、`subs[].id`、
+  `params[].optionIds`），旧 v2 配置打开配置器时按（分类, 子类, 商品名）自动补 ID。
+- 新增 `bot/dist/catalog/shop_catalog.json`：44 个商品 / 10 个子类 / 模式的中/日/英名称，
+  配置器按界面语言显示商品名；用户改过名的仍显示自定义名。
+  存放的 `name` / `value` 仍是中文 canonical，Lua 侧现有匹配不受影响。
+- 发布链路：`release.ps1` 增加名称目录同步与必需文件校验。
+
+### 商店购买：多语言文本补漏
+
+- 英文：`Today's Limit:` / `Stock:` 未映射导致每日类读不到购买次数、整类跳过；
+  补 `en.json` 的 replace 与每日/装备商品名 exact。英文磁盘商品实际写作
+  **`Update Disc`**（不是 Disk），两条都保留。
+- 繁中：磁盘/单元写作「更新磁碟」「更新單元」，之前没有对应映射；
+  `zh-tw.json` 补 exact + replace（磁碟/單元/持有數/報告/機敏/聰慧/可愛/專用/電池…）。
+- Lua `canon_shop_name` 改为**忽略冒号**：「物理型装备：传感器」和
+  「物理型装备传感器」现在能对上，不再把未满级商品当成"商店里没有"跳过；
+  同时补了 單元/磁碟/盤 的繁简转换兜底。
+- 配置器「当前持有」按名称目录里的中/日/英名逐个匹配 `itemMeta`，不再只认中文键。
+
 ## v0.4.1 — 2026-12-09
 
 ### 多版本 / 汉化适配
