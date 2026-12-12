@@ -1,4 +1,4 @@
-# 发布手册
+﻿# 发布手册
 
 从源码打出可发布的 zip、包里放了什么、玩家侧会看到什么、发版前要检查什么。
 命令默认在**仓库根目录**执行；`<game>` 指游戏根目录（含 `muv_luv_girlsgarden*_Data` 的目录，Steam 版是 `..._cl_Data`，DMM e 服是 `...x_cl_Data`）。
@@ -16,14 +16,14 @@ pwsh -File tools\release.ps1
 产物：
 
 ```
-dist\release\MLGG-AutoFarm-v0.4.1-win-x64.zip   49.7 MB   ← 上传这个
+dist\release\MLGG-AutoFarm-v0.4.2-win-x64.zip   49.7 MB   ← 上传这个
 dist\release\SHA256SUMS.txt                                ← 和 zip 一起上传
-dist\release\MLGG-AutoFarm-v0.4.1\AutoFarm\                ← 组装目录，可直接试装
+dist\release\MLGG-AutoFarm-v0.4.2\AutoFarm\                ← 组装目录，可直接试装
 ```
 
 上传到 GitHub Release：
 
-1. 打 tag：`git tag v0.4.1` → `git push --tags`
+1. 打 tag：`git tag v0.4.2` → `git push --tags`
 2. Releases → Draft a new release → 选 tag → 说明直接贴 `CHANGELOG.md` 对应段落
 3. 附件放 zip + `SHA256SUMS.txt`
 
@@ -58,7 +58,7 @@ dist\release\MLGG-AutoFarm-v0.4.1\AutoFarm\                ← 组装目录，�
 ## 2. 发布物结构
 
 ```
-MLGG-AutoFarm-v0.4.1-win-x64.zip
+MLGG-AutoFarm-v0.4.2-win-x64.zip
 └─ AutoFarm\
    ├─ AutoFarmConfigurator.exe          配置器（双击运行，GUI 子系统无控制台）
    ├─ Qt6Core.dll / Qt6Gui.dll / ...    Qt 运行库
