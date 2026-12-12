@@ -19,8 +19,11 @@
 
 - 新增 `textmap/zh-tw.json`、`textmap/en.json`；配置器「游戏文本」下拉增加
   「繁體中文」「English」（原「文本」改名「游戏文本」，避免和界面语言混淆）。
-- `TextMap` 支持 `ignoreCase` / `normalizeWidth` / `normalizeWhitespace` / `passthrough`，
-  新增 `textmap_unmapped.txt`（记录没命中映射的 UI 原文，按语言补表用）。
+- `TextMap` 支持 `ignoreCase` / `normalizeWidth` / `normalizeWhitespace` / `passthrough`：
+  英文大小写、全角字母/数字、连续空白都能匹配；`MazeRouteSelection` 下的
+  `BATTLE / REST / EVENT / HELP / BOSS` 按路线枚举保护，不会被英文表翻成中文。
+- 新增 `textmap_unmapped.txt`：记录没命中 `exact/replace` 的 UI 原文 + 路径，
+  给繁中/英文补表；`textmap_miss.txt` 继续只收日文假名。
 
 ### config v3：商品内置 ID + 名称目录
 
@@ -38,19 +41,13 @@
   **`Update Disc`**（不是 Disk），两条都保留。
 - 繁中：磁盘/单元写作「更新磁碟」「更新單元」，之前没有对应映射；
   `zh-tw.json` 补 exact + replace（磁碟/單元/持有數/報告/機敏/聰慧/可愛/專用/電池…）。
-- Lua `canon_shop_name` 改为**忽略冒号**：「物理型装备：传感器」和
-  「物理型装备传感器」现在能对上，不再把未满级商品当成"商店里没有"跳过；
-  同时补了 單元/磁碟/盤 的繁简转换兜底。
+- Lua `canon_shop_name` 增加别名归一（`Phys. Type ...`、`Artifact - ...`、日文/繁中商品名）
+  并**忽略冒号**：「物理型装备：传感器」和「物理型装备传感器」现在能对上，
+  不再把未满级商品当成"商店里没有"跳过；同时补了 單元/磁碟/盤 的繁简转换兜底。
 - 配置器「当前持有」按名称目录里的中/日/英名逐个匹配 `itemMeta`，不再只认中文键。
 
-### 多语言补强（2026-12-12）
+### 多语言行为补强（区域 / 中断 / 遗物）
 
-- `TextMap` 增加 `passthrough` 与路线卡保护：`MazeRouteSelection` 下的
-  `BATTLE / REST / EVENT / HELP / BOSS` 保持英文枚举，不会被英文表翻成中文。
-- `TextMap` 增加 `ignoreCase` / `normalizeWidth` / `normalizeWhitespace`；
-  `auto` 同时加载 `zh-tw` / `en`，英文大小写、全角字母和连续空白都能匹配。
-- 新增 `textmap_unmapped.txt`：记录所有没命中 `exact/replace` 的 UI 原文 + 路径，
-  给繁中/英文补表；`textmap_miss.txt` 继续只收日文假名。
 - 英文区域：`Area 195`、繁中 `區域 195` 现在能被 C# `AreaRe`
   （`区域|區域|エリア|Area`）解析，区域弹窗不再被误判为“没有打开”。
 - 英文中断：顶栏 `Suspend` 打开 `End Dive / Suspend Dive` 弹窗后，
@@ -58,13 +55,10 @@
   繁中/日文使用同一结构路径。
 - 遗物 `mid`：C# 增加 `MazeRelicMaster.Names` 字典反查兜底（不是 `Name/Title`），
   并保留 AssetId 精确/数字匹配、`icon.Id` 兜底；英文客户端 `AssetId` 为空时
-  仍能按遗物名拿到 ID。详见 `bot/docs/75-SCORING-TABLES.md` 的
-  「遗物 mid 获取顺序」。
+  仍能按遗物名拿到 ID。详见 `bot/docs/75-SCORING-TABLES.md` 的「遗物 mid 获取顺序」。
 - 遗物点击改为 `pick.btn` 路径优先、文字兜底；生命核心改按 `mid=4002` 识别。
 - 迷宫内商店新增 `shop_relics_dump()`，按图标 AssetId 反查 `mid`，
   Lua 侧 `score_relic` / `relic_tags` 优先按 ID 评分；英文/繁中商品名不再只靠关键词。
-- 调装商店增加 `canon_shop_name` 别名归一（`Phys. Type ...`、`Artifact - ...`、
-  繁中装备名、每日技能报告等），并忽略冒号差异。
 
 ### 评分表：配置器读写 + 接口化
 
@@ -105,9 +99,12 @@
 - 评分表支持编辑与保存（P2）：双击编辑可写列（评级/特殊加成/备注/启用、遗物评级/备注、
   路线基础分/数值/开关/备注），改评级自动重算评分与总分；「保存」先预览 diff 再写回 xlsx
   并重建 dist，「撤销」丢弃本次改动；mtime 改字符串传输避免 double 丢精度。
+
+### 工具与数据
+
 - 同步工具：`tools/sync_to_repo.ps1` / `tools/common.ps1` 扫描遇到不可读文件不再崩溃；
   源码范围排除 `bot/tools/python/`（随包运行时）与 `bot/data/scoring/.backup/`（自动备份），
-  避免把 13MB 二进制和备份提交进仓库。
+  避免把 13MB 二进制和备份提交进仓库；新增的名称目录 `bot/dist/catalog/` 纳入源码范围。
 - 数据：路线 `EVENT` 基础分 40、僵尸黑客特殊加成 35、遗物评级微调（`擦除者＋` 为测试用 E）。
 
 ### 外援编成与去重（2026-12-12）
