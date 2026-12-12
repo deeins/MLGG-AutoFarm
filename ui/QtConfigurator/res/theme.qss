@@ -1,7 +1,8 @@
 /* ---------- 基础 ---------- */
 QWidget {
     color: #e6edf6;
-    font-family: "Microsoft YaHei UI", "Segoe UI", sans-serif;
+    /* 字体族由 I18n::apply() 按界面语言设置（日文/英文要不同的首选字体），
+       这里只保留字号，避免 QSS 覆盖掉程序设的字体链。 */
     font-size: 13px;
 }
 

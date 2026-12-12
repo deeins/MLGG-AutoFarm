@@ -116,6 +116,63 @@ ID 用来生成 `maze/46_relic_mid.lua` 的 `RELIC_SCORE_BY_MID` 和 `RELIC_TAGS
 
 所以以后换版本/换汉化，遗物评分不用重新做名字映射。
 
+### 遗物 `mid` 的获取顺序（2026-12-12 实测）
+
+`relic_cards_dump()` 每行字段：
+
+```text
+OptionId \t mid \t AssetId \t Name \t Detail \t Path
+```
+
+C# 侧按以下顺序拿 `mid`，不是只靠 AssetId：
+
+1. **`mid` 字段本身**：正常情况下直接可用；
+2. **`MazeRelicMaster.AssetIds` 精确匹配**：  
+   `AssetId` 是资源键（如 `relic_1001`），通过
+   `AssetIds[rarity] -> value` 反查 `MazeRelicMaster.Id`；
+3. **AssetId 内嵌数字**：  
+   形如 `relic_1001` / `1001_R` 时提取数字 `1001`，且必须能在
+   `validIds` / `RELIC_SCORE_BY_MID` / `RELIC_TAGS_BY_MID` 中查到，避免误用资源序号；
+4. **`icon.Id`**：部分版本 icon 自身就是 masterId；
+5. **`MazeRelicMaster.Names` 按卡片标题反查**：  
+   `Names` 是 `IDictionary<RelicRarities, string>`，**不是 `Name` / `Title` 字段**；  
+   枚举 `Names.Values` / `GetEnumerator()` / 按稀有度索引，建立
+   `英文/繁中/日文名 -> Id`，再用卡片的 `headText` 命中。
+
+#### 英文实测：AssetId 为空，最终走 Names
+
+英文客户端某次原始 dump：
+
+```text
+1	0		Vital Core	The pulse of a soldier...
+2	0		Energy Cell	Restores 30% more...
+3	0		Fast Code	Systems accelerated! SPD...
+```
+
+注意字段是 `OptionId=1, mid=0, AssetId=""`：  
+**AssetId 是空字符串，所以 AssetId 数字兜底这条路没有输入**，不能靠它拿 `mid`。
+
+实际恢复顺序是：
+
+```text
+mid = 0
+AssetIds 精确匹配 = 失败（AssetId 空）
+AssetId 数字 = 失败（空）
+icon.Id = 失败（不是有效 masterId）
+MazeRelicMaster.Names["Vital Core"] = 命中 -> mid
+```
+
+所以英文最终正常，是 **Names 名字反查** 生效，不是 AssetId。  
+`relic dump: names=... assets=... cards=...` 日志里 `assets=0` 就表示这次没有 AssetId 可用。
+
+#### 诊断日志
+
+- `relic dump: names=<N> assets=<N> cards=<N>`：每次进遗物界面输出一次；
+- `relic_cards_dump 没有拿到 mid: ...`：所有卡 `mid=0` 时输出原始行。
+
+如果 `names=0` 且 `assets=0`，说明这个客户端既没有可用的 Names 也没有 AssetId；下一步才考虑从
+`MazeState.Relics` / `RelicSelectionOption` 读 `RelicMasterId`，本轮暂不实现。
+
 ### 评级 → 分数
 
 | 评级 | S | A | B | C | D | E | F |

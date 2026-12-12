@@ -4,6 +4,7 @@ bot/AutoFarm/obj/
 bot/AutoFarm/bin/
 ui/QtConfigurator/build/
 ui/QtConfigurator/build_*/
+ui/QtConfigurator/i18n/*.qm
 ui/QtConfigurator/ui/
 research/luacheck/out/
 dist/release/

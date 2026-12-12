@@ -16,6 +16,8 @@ QJsonArray toJson(const QVector<ShopItem> &items)
     for (const auto &it : items)
     {
         QJsonObject o;
+        if (!it.id.isEmpty())
+            o["id"] = it.id;
         o["name"] = it.name;
         o["enabled"] = it.enabled;
         o["percent"] = it.percent;
@@ -33,6 +35,7 @@ QVector<ShopItem> itemsFromJson(const QJsonArray &a)
     {
         const auto o = v.toObject();
         ShopItem it;
+        it.id = o["id"].toString();
         it.name = o["name"].toString();
         it.enabled = o["enabled"].toBool(true);
         it.percent = o["percent"].toInt(100);
@@ -49,6 +52,8 @@ QJsonArray subsToJson(const QVector<ShopSub> &subs)
     for (const auto &s : subs)
     {
         QJsonObject o;
+        if (!s.id.isEmpty())
+            o["id"] = s.id;
         o["name"] = s.name;
         o["enabled"] = s.enabled;
         o["items"] = toJson(s.items);
@@ -64,6 +69,7 @@ QVector<ShopSub> subsFromJson(const QJsonArray &a)
     {
         const auto o = v.toObject();
         ShopSub s;
+        s.id = o["id"].toString();
         s.name = o["name"].toString();
         s.enabled = o["enabled"].toBool(true);
         s.items = itemsFromJson(o["items"].toArray());
@@ -88,6 +94,153 @@ ShopSub mkSub(const QString &name, const QVector<ShopItem> &items = {})
     s.items = items;
     return s;
 }
+
+// ---------------------------------------------------------------- 内置 ID
+// config.json v3 给每个商品/子类/选项加稳定 id；id 只用来查名称目录和多语言显示，
+// 存储的 name/value 仍是中文 canonical，Lua 侧现有匹配不受影响。
+struct BuiltinSubId
+{
+    const char *cat;
+    const char *name;
+    const char *id;
+};
+
+struct BuiltinItemId
+{
+    const char *cat;
+    const char *sub;
+    const char *name;
+    const char *id;
+};
+
+const BuiltinSubId kBuiltinSubs[] = {
+    {"daily", "技能报告I", "daily.report_1"},
+    {"daily", "技能报告II", "daily.report_2"},
+    {"daily", "磁盘", "daily.disk"},
+    {"daily", "单元", "daily.unit"},
+    {"equipment", "物理型", "equipment.phys"},
+    {"equipment", "EN型", "equipment.en"},
+    {"equipment", "敏捷型", "equipment.agile"},
+    {"artifact", "物理型", "artifact.phys"},
+    {"artifact", "EN型", "artifact.en"},
+    {"artifact", "敏捷型", "artifact.agile"},
+};
+
+const BuiltinItemId kBuiltinItems[] = {
+    // 每日：技能报告 I
+    {"daily", "技能报告I", "机敏技能报告Ⅰ", "daily.report_1.clever"},
+    {"daily", "技能报告I", "逗趣技能报告I", "daily.report_1.comical"},
+    {"daily", "技能报告I", "可爱技能报告I", "daily.report_1.cute"},
+    {"daily", "技能报告I", "害羞技能报告I", "daily.report_1.shy"},
+    {"daily", "技能报告I", "聪慧技能报告Ⅰ", "daily.report_1.smart"},
+    {"daily", "技能报告I", "勇猛技能报告I", "daily.report_1.brave"},
+    // 每日：技能报告 II
+    {"daily", "技能报告II", "机敏技能报告Ⅱ", "daily.report_2.clever"},
+    {"daily", "技能报告II", "逗趣技能报告II", "daily.report_2.comical"},
+    {"daily", "技能报告II", "可爱技能报告II", "daily.report_2.cute"},
+    {"daily", "技能报告II", "害羞技能报告II", "daily.report_2.shy"},
+    {"daily", "技能报告II", "聪慧技能报告Ⅱ", "daily.report_2.smart"},
+    {"daily", "技能报告II", "勇猛技能报告II", "daily.report_2.brave"},
+    // 每日：磁盘 / 单元
+    {"daily", "磁盘", "更新盘", "daily.disk.update"},
+    {"daily", "单元", "更新单元", "daily.unit.update"},
+    // 类型装备
+    {"equipment", "物理型", "物理型装备：喷气发动机", "equipment.phys.jet"},
+    {"equipment", "物理型", "物理型专用电池", "equipment.phys.battery"},
+    {"equipment", "物理型", "物理型装备驱动器", "equipment.phys.actuator"},
+    {"equipment", "物理型", "物理型装备传感器", "equipment.phys.sensor"},
+    {"equipment", "EN型", "EN型装备：喷气发动机", "equipment.en.jet"},
+    {"equipment", "EN型", "EN型专用电池", "equipment.en.battery"},
+    {"equipment", "EN型", "EN型装备驱动器", "equipment.en.actuator"},
+    {"equipment", "EN型", "EN型装备传感器", "equipment.en.sensor"},
+    {"equipment", "敏捷型", "敏捷型装备：喷气发动机", "equipment.agile.jet"},
+    {"equipment", "敏捷型", "敏捷型专用电池", "equipment.agile.battery"},
+    {"equipment", "敏捷型", "敏捷型装备：驱动器", "equipment.agile.actuator"},
+    {"equipment", "敏捷型", "敏捷型装备传感器", "equipment.agile.sensor"},
+    // 圣遗物
+    {"artifact", "物理型", "圣遗物【暴击率】", "artifact.phys.crit"},
+    {"artifact", "物理型", "圣遗物【行动速度】", "artifact.phys.speed"},
+    {"artifact", "物理型", "圣遗物【防御力】", "artifact.phys.def"},
+    {"artifact", "物理型", "圣遗物【攻击力】", "artifact.phys.atk"},
+    {"artifact", "物理型", "圣遗物【HP】", "artifact.phys.hp"},
+    {"artifact", "EN型", "圣遗物【暴击率】", "artifact.en.crit"},
+    {"artifact", "EN型", "圣遗物【行动速度】", "artifact.en.speed"},
+    {"artifact", "EN型", "圣遗物【防御力】", "artifact.en.def"},
+    {"artifact", "EN型", "圣遗物【攻击力】", "artifact.en.atk"},
+    {"artifact", "EN型", "圣遗物【HP】", "artifact.en.hp"},
+    {"artifact", "敏捷型", "圣遗物【暴击率】", "artifact.agile.crit"},
+    {"artifact", "敏捷型", "圣遗物【行动速度】", "artifact.agile.speed"},
+    {"artifact", "敏捷型", "圣遗物【防御力】", "artifact.agile.def"},
+    {"artifact", "敏捷型", "圣遗物【攻击力】", "artifact.agile.atk"},
+    {"artifact", "敏捷型", "圣遗物【HP】", "artifact.agile.hp"},
+    // 采掘
+    {"mining", "", "采掘效率 (资金)", "mining.fund"},
+    {"mining", "", "采掘效率 (技术报告)", "mining.tech"},
+    {"mining", "", "采掘效率 (训练报告)", "mining.training"},
+};
+
+QString lookupSubId(const QString &cat, const QString &name)
+{
+    for (const auto &s : kBuiltinSubs)
+        if (cat == QLatin1String(s.cat) && name == QString::fromUtf8(s.name))
+            return QString::fromUtf8(s.id);
+    return QString();
+}
+
+QString lookupItemId(const QString &cat, const QString &sub, const QString &name)
+{
+    for (const auto &it : kBuiltinItems)
+        if (cat == QLatin1String(it.cat) && sub == QString::fromUtf8(it.sub)
+            && name == QString::fromUtf8(it.name))
+            return QString::fromUtf8(it.id);
+    return QString();
+}
+
+QString lookupModeId(const QString &value)
+{
+    if (value == QString::fromUtf8("固定次数")) return QStringLiteral("fixed");
+    if (value == QString::fromUtf8("目标完成")) return QStringLiteral("until_done");
+    return QString();
+}
+
+// 给缺 id 的旧配置补 id；幂等，已经是 v3 的配置不会被改动。
+void assignBuiltinIds(AppConfig &cfg)
+{
+    for (auto &d : cfg.dungeons)
+    {
+        if (!d.hasShop)
+            continue;
+        auto fixSubs = [](QVector<ShopSub> &subs, const QString &cat) {
+            for (auto &sub : subs)
+            {
+                if (sub.id.isEmpty())
+                    sub.id = lookupSubId(cat, sub.name);
+                for (auto &it : sub.items)
+                    if (it.id.isEmpty())
+                        it.id = lookupItemId(cat, sub.name, it.name);
+            }
+        };
+        fixSubs(d.shop.daily, QStringLiteral("daily"));
+        fixSubs(d.shop.equipment, QStringLiteral("equipment"));
+        fixSubs(d.shop.artifact, QStringLiteral("artifact"));
+        for (auto &it : d.shop.mining)
+            if (it.id.isEmpty())
+                it.id = lookupItemId(QStringLiteral("mining"), QString(), it.name);
+
+        for (auto &p : d.params)
+        {
+            if (p.options.isEmpty())
+                continue;
+            if (p.optionIds.size() == p.options.size())
+                continue;
+            p.optionIds.clear();
+            for (const auto &o : p.options)
+                p.optionIds << lookupModeId(o);
+        }
+    }
+    if (cfg.version < 3)
+        cfg.version = 3;
+}
 } // namespace
 
 AppConfig ConfigStore::load(const QString &path)
@@ -102,7 +255,7 @@ AppConfig ConfigStore::load(const QString &path)
 
     const auto root = doc.object();
     AppConfig cfg;
-    cfg.version = root["version"].toInt(2);
+    cfg.version = root["version"].toInt(3);
     cfg.activeDungeon = root["activeDungeon"].toString();
     cfg.textProfile = root["textProfile"].toString(QStringLiteral("auto"));
     if (cfg.textProfile.isEmpty())
@@ -128,6 +281,8 @@ AppConfig ConfigStore::load(const QString &path)
             p.max = po["max"].toInt(99);
             for (const auto &ov : po["options"].toArray())
                 p.options << ov.toString();
+            for (const auto &ov : po["optionIds"].toArray())
+                p.optionIds << ov.toString();
             p.value = po["value"].toString();
             d.params.append(p);
         }
@@ -159,6 +314,8 @@ AppConfig ConfigStore::load(const QString &path)
         return defaults();
     if (cfg.activeDungeon.isEmpty())
         cfg.activeDungeon = cfg.dungeons.first().id;
+    // 旧配置（v2 及更早）没有 id：按 (分类, 子类名, 商品名) 补上内置 ID。
+    assignBuiltinIds(cfg);
     return cfg;
 }
 
@@ -193,6 +350,13 @@ void ConfigStore::save(const QString &path, const AppConfig &cfg)
                 for (const auto &x : p.options)
                     opts.append(x);
                 po["options"] = opts;
+            }
+            if (p.optionIds.size() == p.options.size() && !p.optionIds.isEmpty())
+            {
+                QJsonArray ids;
+                for (const auto &x : p.optionIds)
+                    ids.append(x);
+                po["optionIds"] = ids;
             }
             po["value"] = p.value;
             params.append(po);
@@ -370,6 +534,8 @@ AppConfig ConfigStore::defaults()
     battle.enabled = true;
     cfg.dungeons.append(battle);
 
+    // 默认配置也走同一套内置 ID，保证和 load() 的迁移结果一致。
+    assignBuiltinIds(cfg);
     return cfg;
 }
 

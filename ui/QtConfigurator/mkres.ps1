@@ -1,4 +1,4 @@
-﻿# Build-time Windows resources for AutoFarmConfigurator:
+# Build-time Windows resources for AutoFarmConfigurator:
 #   <OutDir>\app.rc        - ICON + VERSIONINFO (exe file icon, version tab in Explorer)
 #   <OutDir>\app.ico       - copy of the icon (keeps rc.exe on an ASCII-safe cwd)
 #   <OutDir>\app.png       - 512px icon for the Qt window/taskbar icon
@@ -96,6 +96,16 @@ if ($pngSrc) {
 </RCC>
 '@
     Set-Content -LiteralPath (Join-Path $OutDir 'appicon.qrc') -Value $qrc -Encoding ASCII
+}
+
+# ---- i18n.qrc: embed .qm files found in the build dir ----
+# build.bat runs lrelease (af_*.qm) and copies qtbase_*.qm from the Qt install.
+$qms = @(Get-ChildItem -LiteralPath $OutDir -Filter '*.qm' -File -ErrorAction SilentlyContinue | Sort-Object Name)
+if ($qms.Count -gt 0) {
+    $qrc = @('<RCC>', '  <qresource prefix="/i18n">')
+    foreach ($q in $qms) { $qrc += ('    <file>{0}</file>' -f $q.Name) }
+    $qrc += @('  </qresource>', '</RCC>')
+    Set-Content -LiteralPath (Join-Path $OutDir 'i18n.qrc') -Value ($qrc -join "`r`n") -Encoding ASCII
 }
 
 # ---- locate rc.exe: PATH first (vcvars64 sets it), then Windows Kits ----

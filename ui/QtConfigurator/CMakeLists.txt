@@ -13,6 +13,10 @@ qt_add_executable(AutoFarmConfigurator WIN32
     src/MainWindow.h
     src/Config.cpp
     src/Config.h
+    src/Catalog.cpp
+    src/Catalog.h
+    src/I18n.cpp
+    src/I18n.h
     src/ScoringClient.cpp
     src/ScoringClient.h
     src/ScoringModel.cpp

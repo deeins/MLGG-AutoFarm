@@ -83,6 +83,20 @@ function Sync-TextMap([string]$DestDist) {
     Good ("文本适配表 {0} 个文件" -f $n)
 }
 
+# 名称目录：配置器按 id 显示多语言商品名；缺了会回落到 config.json 里的中文名
+function Sync-Catalog([string]$DestDist) {
+    $src = Join-Path $distDir 'catalog'
+    if (-not (Test-Path $src)) {
+        Warn '缺少 bot\dist\catalog：配置器只能显示中文商品名（功能不受影响）'
+        return
+    }
+    $dst = Join-Path $DestDist 'catalog'
+    if (Test-Path $dst) { Remove-Item -LiteralPath $dst -Recurse -Force }
+    Copy-Item -LiteralPath $src -Destination $dst -Recurse -Force
+    $n = @(Get-ChildItem -LiteralPath $dst -File).Count
+    Good ("名称目录 {0} 个文件" -f $n)
+}
+
 # 重写 build-info.json（BepInEx 只记摘要，其余逐文件记 sha256）
 function Write-BuildInfo([string]$AppDir, $BepInfo) {
     $bepRoot = Join-Path $AppDir 'bepinex'
@@ -319,6 +333,7 @@ if ($DataOnly) {
         Good ("{0,-11} -> {1:N0} 字节" -f $f, (Get-Item $dst).Length)
     }
     Sync-TextMap $rd
+    Sync-Catalog $rd
 
     # 模块源码也要一起刷新，否则包里的 scripts\ 会和合成出来的 logic.lua 对不上
     $scriptModules = Sync-ScriptTree $app
@@ -420,6 +435,7 @@ foreach ($f in @('logic.lua', 'rules.txt', 'config.json')) {
     Copy-Item -LiteralPath (Join-Path $distDir $f) -Destination $rd -Force
 }
 Sync-TextMap $rd
+Sync-Catalog $rd
 
 # 4.2b 模块化 Lua 源码 + 合成工具：发布之后仍能按模块调脚本
 $scriptModules = Sync-ScriptTree $app
@@ -484,6 +500,7 @@ $required = @(
     'bot\dist\textmap\jp.json',
     'bot\dist\textmap\fan-cn.json',
     'bot\dist\textmap\custom.json',
+    'bot\dist\catalog\shop_catalog.json',
     'bot\scripts\build_order.txt',
     'bot\scripts\logic.lua',
     'bot\tools\sync_scripts.ps1',

@@ -12,6 +12,7 @@
 #include <QVector>
 #include <QJsonObject>
 
+#include "I18n.h"
 #include "MainWindow.h"
 #include "ScoringClient.h"
 #include "ScoringModel.h"
@@ -273,7 +274,22 @@ int runScoringSelftest(const QString &root, const QString &outPath)
 int main(int argc, char *argv[])
 {
     QApplication app(argc, argv);
+    // QSettings 用：组织名 + 应用名决定设置写到哪里（HKCU\Software\MLGG\AutoFarmConfigurator）
+    QApplication::setOrganizationName(QStringLiteral("MLGG"));
     QApplication::setApplicationName(QStringLiteral("AutoFarmConfigurator"));
+
+    // 界面语言（中文 / 日本語 / English）：必须在建窗口之前装好翻译和字体。
+    // --lang zh|ja|en 也可以强制指定并记住，作为“切换不生效”时的救援手段。
+    for (int i = 1; i + 1 < argc; ++i)
+    {
+        if (qstrcmp(argv[i], "--lang") == 0)
+        {
+            const QString code = QString::fromLocal8Bit(argv[i + 1]);
+            if (I18n::languages().contains(code))
+                I18n::setCurrent(code);
+        }
+    }
+    I18n::apply(app, I18n::current());
 
     // 任务栏 / 窗口图标（由 build.bat 生成的 appicon.qrc 内嵌；文件不存在时为空图标，不影响运行）
     const QIcon appIcon(QStringLiteral(":/app.png"));

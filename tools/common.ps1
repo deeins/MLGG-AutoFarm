@@ -193,6 +193,10 @@ function Test-SourcePath {
             # 文本适配表是发布内容；运行期生成的 textmap_miss.txt 不进仓库
             return ($r -match '\.(json|md)$' -and $r -notmatch '\\textmap_miss\.txt$')
         }
+        if ($r -match '^bot\\dist\\catalog\\') {
+            # 名称目录（配置器多语言显示）是发布内容
+            return ($r -match '\.json$')
+        }
         return ($r -match '^bot\\dist\\(MLGG\.AutoFarm\.dll|MoonSharp\.Interpreter\.dll|logic\.lua|rules\.txt|config\.json)$')
     }
     if ($r -match '^research(\\|$)') {

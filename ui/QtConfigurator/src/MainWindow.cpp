@@ -1,4 +1,5 @@
 #include "MainWindow.h"
+#include "I18n.h"
 #include "ScoringPage.h"
 
 #include <QtWidgets>
@@ -19,6 +20,7 @@
 #include <QFontDatabase>
 #include <QGuiApplication>
 #include <QScreen>
+#include <QProcess>
 #include <functional>
 
 #ifdef Q_OS_WIN
@@ -96,11 +98,42 @@ private:
 
 QString catName(const QString &key)
 {
-    if (key == "daily") return QStringLiteral("每日");
-    if (key == "equipment") return QStringLiteral("类型装备");
-    if (key == "artifact") return QStringLiteral("圣遗物");
-    if (key == "mining") return QStringLiteral("采掘");
+    // 自由函数里没有 tr()，用上下文翻译；返回的仍是配置里的 key，不影响存储。
+    if (key == "daily") return QCoreApplication::translate("MainWindow", "每日");
+    if (key == "equipment") return QCoreApplication::translate("MainWindow", "类型装备");
+    if (key == "artifact") return QCoreApplication::translate("MainWindow", "圣遗物");
+    if (key == "mining") return QCoreApplication::translate("MainWindow", "采掘");
     return key;
+}
+
+// 副本只对内置 id 提供翻译；用户自定义的副本仍显示 config.json 里的 name。
+QString dungeonLabel(const Dungeon &d)
+{
+    if (d.id == "maze") return QCoreApplication::translate("MainWindow", "迷宫探索");
+    if (d.id == "battle") return QCoreApplication::translate("MainWindow", "战斗副本");
+    return d.name;
+}
+
+// 参数标签按 key 翻译（key 是稳定的），未知参数回落配置里的 label。
+QString paramLabel(const Param &p)
+{
+    if (p.key == "loops") return QCoreApplication::translate("MainWindow", "循环次数 / 上限");
+    if (p.key == "loops_mode") return QCoreApplication::translate("MainWindow", "刷取模式");
+    if (p.key == "area") return QCoreApplication::translate("MainWindow", "区域");
+    return p.label;
+}
+
+// 下拉选项只翻译显示文本，存回去的仍是 config.json 里的原值。
+QString paramOptionLabel(const QString &paramKey, const QString &value)
+{
+    if (paramKey == "loops_mode")
+    {
+        if (value == QStringLiteral("固定次数"))
+            return QCoreApplication::translate("MainWindow", "固定次数");
+        if (value == QStringLiteral("目标完成"))
+            return QCoreApplication::translate("MainWindow", "目标完成");
+    }
+    return value;
 }
 
 void clearLayout(QLayout *l)
@@ -119,10 +152,11 @@ MainWindow::MainWindow(QWidget *parent)
     : QMainWindow(parent)
 {
     setWindowFlags(Qt::Window | Qt::FramelessWindowHint);
-    setWindowTitle(QStringLiteral("AutoFarm 配置器"));
+    setWindowTitle(tr("AutoFarm 配置器"));
     resize(1120, 740);
-    // 允许自由缩放，但别小到把页签/商品行挤烂
-    setMinimumSize(940, 620);
+    // 允许自由缩放，但别小到把页签/商品行挤烂；
+    // 英文/日文比中文长，1000×620 是三语言实测不截断的下限。
+    setMinimumSize(1000, 620);
 
     resolvePaths();
     m_cfg = ConfigStore::load(m_cfgPath);
@@ -173,6 +207,7 @@ void MainWindow::resolvePaths()
     m_statusPath = QDir(found).filePath("status.json");
     m_pausePath = QDir(found).filePath("pause.txt");
     m_armedPath = QDir(found).filePath("armed.txt");
+    m_catalog.load(QDir(found).filePath("catalog/shop_catalog.json"));
 }
 
 // ---------------------------------------------------------------- log panel
@@ -194,7 +229,7 @@ void MainWindow::showLogWindow()
     {
         m_logDialog = new QDialog(this);
         m_logDialog->setObjectName("LogDialog");
-        m_logDialog->setWindowTitle(QStringLiteral("运行日志"));
+        m_logDialog->setWindowTitle(tr("运行日志"));
         m_logDialog->resize(980, 560);
 
         auto *lay = new QVBoxLayout(m_logDialog);
@@ -203,20 +238,20 @@ void MainWindow::showLogWindow()
 
         auto *top = new QHBoxLayout;
         top->setSpacing(8);
-        auto *lab = new QLabel(QStringLiteral("来源："), m_logDialog);
+        auto *lab = new QLabel(tr("来源："), m_logDialog);
         lab->setObjectName("Muted");
         m_logSource = new QComboBox(m_logDialog);
-        m_logSource->addItem(QStringLiteral("决策日志 (maze.log)"), QStringLiteral("maze.log"));
-        m_logSource->addItem(QStringLiteral("规则动作 (actions.log)"), QStringLiteral("actions.log"));
-        m_logSource->addItem(QStringLiteral("引擎/Lua (LogOutput.log)"), QStringLiteral("bepinex"));
-        m_logAuto = new QCheckBox(QStringLiteral("自动刷新"), m_logDialog);
+        m_logSource->addItem(tr("决策日志 (maze.log)"), QStringLiteral("maze.log"));
+        m_logSource->addItem(tr("规则动作 (actions.log)"), QStringLiteral("actions.log"));
+        m_logSource->addItem(tr("引擎/Lua (LogOutput.log)"), QStringLiteral("bepinex"));
+        m_logAuto = new QCheckBox(tr("自动刷新"), m_logDialog);
         m_logAuto->setChecked(true);
-        m_logFollow = new QCheckBox(QStringLiteral("跟随最新"), m_logDialog);
+        m_logFollow = new QCheckBox(tr("跟随最新"), m_logDialog);
         m_logFollow->setChecked(true);
-        m_logFollow->setToolTip(QStringLiteral("只在滚动条已经在底部时才自动跟随；往上翻看时不会被拉回去"));
-        auto *btnRefresh = new QPushButton(QStringLiteral("刷新"), m_logDialog);
+        m_logFollow->setToolTip(tr("只在滚动条已经在底部时才自动跟随；往上翻看时不会被拉回去"));
+        auto *btnRefresh = new QPushButton(tr("刷新"), m_logDialog);
         btnRefresh->setObjectName("Ghost");
-        auto *btnClear = new QPushButton(QStringLiteral("清空视图"), m_logDialog);
+        auto *btnClear = new QPushButton(tr("清空视图"), m_logDialog);
         btnClear->setObjectName("Ghost");
         top->addWidget(lab);
         top->addWidget(m_logSource);
@@ -292,7 +327,7 @@ void MainWindow::refreshLog(bool reset)
     QFile f(path);
     if (!f.open(QIODevice::ReadOnly))
     {
-        m_logView->setPlainText(QStringLiteral("无法打开日志文件：\n%1\n%2")
+        m_logView->setPlainText(tr("无法打开日志文件：\n%1\n%2")
                                     .arg(path, f.errorString()));
         if (m_logPathLabel)
             m_logPathLabel->setText(path);
@@ -382,19 +417,40 @@ void MainWindow::buildUi()
     tb->setContentsMargins(18, 0, 12, 0);
     tb->setSpacing(10);
 
-    m_title = new QLabel(QStringLiteral("AutoFarm 配置器"), titleBar);
+    m_title = new QLabel(tr("AutoFarm 配置器"), titleBar);
     m_title->setObjectName("AppTitle");
     tb->addWidget(m_title);
     tb->addStretch();
 
-    m_statusPill = new QLabel(QStringLiteral("● 未连接"), titleBar);
+    m_statusPill = new QLabel(tr("● 未连接"), titleBar);
     m_statusPill->setObjectName("StatusPill");
     tb->addWidget(m_statusPill);
+
+    // 界面语言：重启后生效。菜单项用各语言自己的写法，避免“看不懂当前语言”。
+    auto *btnLang = new QToolButton(titleBar);
+    btnLang->setObjectName("WinBtn");
+    btnLang->setText(I18n::shortLabel(I18n::current()));
+    btnLang->setToolTip(tr("界面语言（重启后生效）"));
+    btnLang->setPopupMode(QToolButton::InstantPopup);
+    auto *langMenu = new QMenu(btnLang);
+    for (const QString &code : I18n::languages())
+    {
+        QAction *act = langMenu->addAction(I18n::displayName(code));
+        act->setCheckable(true);
+        act->setChecked(code == I18n::current());
+        connect(act, &QAction::triggered, this, [this, code, btnLang] {
+            // 先让按钮显示新选择，让用户知道“已经记下了，只差重启”。
+            btnLang->setText(I18n::shortLabel(code));
+            switchLanguage(code);
+        });
+    }
+    btnLang->setMenu(langMenu);
+    tb->addWidget(btnLang);
 
     auto *btnMin = new QToolButton(titleBar);
     btnMin->setText(QStringLiteral("—"));
     btnMin->setObjectName("WinBtn");
-    btnMin->setToolTip(QStringLiteral("最小化"));
+    btnMin->setToolTip(tr("最小化"));
     connect(btnMin, &QToolButton::clicked, this, &QWidget::showMinimized);
     tb->addWidget(btnMin);
 
@@ -408,7 +464,7 @@ void MainWindow::buildUi()
     btnClose->setText(QStringLiteral("✕"));
     btnClose->setObjectName("WinBtn");
     btnClose->setProperty("danger", true);
-    btnClose->setToolTip(QStringLiteral("关闭"));
+    btnClose->setToolTip(tr("关闭"));
     connect(btnClose, &QToolButton::clicked, this, &QWidget::close);
     tb->addWidget(btnClose);
 
@@ -447,10 +503,10 @@ void MainWindow::buildUi()
     bl->setContentsMargins(18, 0, 18, 0);
     bl->setSpacing(18);
 
-    m_lbOre = new QLabel(QStringLiteral("龙宫矿 —"), bottom);
-    m_lbDaily = new QLabel(QStringLiteral("今日剩余 —"), bottom);
-    m_lbLoop = new QLabel(QStringLiteral("轮次 —"), bottom);
-    m_lbScreen = new QLabel(QStringLiteral("当前 —"), bottom);
+    m_lbOre = new QLabel(tr("龙宫矿 —"), bottom);
+    m_lbDaily = new QLabel(tr("今日剩余 —"), bottom);
+    m_lbLoop = new QLabel(tr("轮次 —"), bottom);
+    m_lbScreen = new QLabel(tr("当前 —"), bottom);
     // 状态文本可能很长（停止原因）。窗口可以缩小时允许它变窄，
     // 文本按可用宽度省略，完整内容放 tooltip。
     m_lbScreen->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
@@ -466,22 +522,23 @@ void MainWindow::buildUi()
 
     // 文本适配表：官方中文 / 繁體中文 / English / 日文原版 / 第三方汉化。
     // auto 会同时套用所有表。
-    auto *textLb = new QLabel(QStringLiteral("文本"), bottom);
+    auto *textLb = new QLabel(tr("游戏文本"), bottom);
     textLb->setObjectName("BottomLabel");
     bl->addWidget(textLb);
     auto *cmbText = new QComboBox(bottom);
     cmbText->setObjectName("TextProfile");
-    cmbText->setFixedWidth(124);
-    cmbText->setToolTip(QStringLiteral(
-        "当前游戏的文字版本。auto 会同时识别所有版本，通常不用改；\n"
+    // 英文 “Auto (recommended)” 比中文长，固定 124px 会被截断。
+    cmbText->setMinimumWidth(124);
+    cmbText->setSizeAdjustPolicy(QComboBox::AdjustToContents);
+    cmbText->setToolTip(tr("当前游戏的文字版本。auto 会同时识别所有版本，通常不用改；\n"
         "如果两个版本混着装、出现误匹配，再强制选一套。"));
-    cmbText->addItem(QStringLiteral("自动（推荐）"), QStringLiteral("auto"));
-    cmbText->addItem(QStringLiteral("官方中文"), QStringLiteral("official-cn"));
-    cmbText->addItem(QStringLiteral("繁體中文"), QStringLiteral("zh-tw"));
+    cmbText->addItem(tr("自动（推荐）"), QStringLiteral("auto"));
+    cmbText->addItem(tr("官方中文"), QStringLiteral("official-cn"));
+    cmbText->addItem(tr("繁體中文"), QStringLiteral("zh-tw"));
     cmbText->addItem(QStringLiteral("English"), QStringLiteral("en"));
-    cmbText->addItem(QStringLiteral("日文原版"), QStringLiteral("jp"));
-    cmbText->addItem(QStringLiteral("其它汉化"), QStringLiteral("fan-cn"));
-    cmbText->addItem(QStringLiteral("自定义"), QStringLiteral("custom"));
+    cmbText->addItem(tr("日文原版"), QStringLiteral("jp"));
+    cmbText->addItem(tr("其它汉化"), QStringLiteral("fan-cn"));
+    cmbText->addItem(tr("自定义"), QStringLiteral("custom"));
     int textIdx = cmbText->findData(m_cfg.textProfile);
     if (textIdx < 0)
     {
@@ -496,7 +553,7 @@ void MainWindow::buildUi()
             });
     bl->addWidget(cmbText);
 
-    m_btnRun = new QPushButton(QStringLiteral("开始"), bottom);
+    m_btnRun = new QPushButton(tr("开始"), bottom);
     m_btnRun->setObjectName("Primary");
     m_btnRun->setFixedSize(96, 30);
     connect(m_btnRun, &QPushButton::clicked, this, [this] {
@@ -516,7 +573,7 @@ void MainWindow::buildUi()
     });
     bl->addWidget(m_btnRun);
 
-    m_btnPause = new QPushButton(QStringLiteral("暂停"), bottom);
+    m_btnPause = new QPushButton(tr("暂停"), bottom);
     m_btnPause->setObjectName("Ghost");
     m_btnPause->setFixedSize(96, 30);
     connect(m_btnPause, &QPushButton::clicked, this, [this] {
@@ -533,10 +590,10 @@ void MainWindow::buildUi()
     });
     bl->addWidget(m_btnPause);
 
-    m_btnLog = new QPushButton(QStringLiteral("日志"), bottom);
+    m_btnLog = new QPushButton(tr("日志"), bottom);
     m_btnLog->setObjectName("Ghost");
     m_btnLog->setFixedSize(72, 30);
-    m_btnLog->setToolTip(QStringLiteral("查看 maze.log / actions.log / BepInEx 日志"));
+    m_btnLog->setToolTip(tr("查看 maze.log / actions.log / BepInEx 日志"));
     connect(m_btnLog, &QPushButton::clicked, this, [this] { showLogWindow(); });
     bl->addWidget(m_btnLog);
 
@@ -547,7 +604,7 @@ void MainWindow::buildNav()
 {
     clearLayout(m_navLayout);
 
-    auto *title = new QLabel(QStringLiteral("副本"), m_navBox);
+    auto *title = new QLabel(tr("副本"), m_navBox);
     title->setObjectName("NavTitle");
     m_navLayout->addWidget(title);
 
@@ -555,7 +612,7 @@ void MainWindow::buildNav()
     for (int i = 0; i < m_cfg.dungeons.size(); ++i)
     {
         const auto &d = m_cfg.dungeons[i];
-        auto *b = new QPushButton(d.name, m_navBox);
+        auto *b = new QPushButton(dungeonLabel(d), m_navBox);
         b->setObjectName("NavItem");
         b->setCheckable(true);
         b->setChecked(i == m_dungeonIndex);
@@ -566,11 +623,11 @@ void MainWindow::buildNav()
     }
 
     m_navLayout->addSpacing(12);
-    auto *toolTitle = new QLabel(QStringLiteral("工具"), m_navBox);
+    auto *toolTitle = new QLabel(tr("工具"), m_navBox);
     toolTitle->setObjectName("NavTitle");
     m_navLayout->addWidget(toolTitle);
 
-    m_btnScoring = new QPushButton(QStringLiteral("评分表"), m_navBox);
+    m_btnScoring = new QPushButton(tr("评分表"), m_navBox);
     m_btnScoring->setObjectName("NavItem");
     m_btnScoring->setCheckable(true);
     m_btnScoring->setCursor(Qt::PointingHandCursor);
@@ -579,7 +636,7 @@ void MainWindow::buildNav()
 
     m_navLayout->addStretch();
 
-    auto *hint = new QLabel(QStringLiteral("更多副本可在\nconfig.json 中扩展"), m_navBox);
+    auto *hint = new QLabel(tr("更多副本可在\nconfig.json 中扩展"), m_navBox);
     hint->setObjectName("Muted");
     m_navLayout->addWidget(hint);
 }
@@ -623,7 +680,7 @@ void MainWindow::showDungeon(int index)
     m_pageLayout->setContentsMargins(22, 18, 22, 18);
     m_pageLayout->setSpacing(16);
 
-    auto *header = new QLabel(m_cfg.dungeons[index].name, page);
+    auto *header = new QLabel(dungeonLabel(m_cfg.dungeons[index]), page);
     header->setObjectName("PageTitle");
     m_pageLayout->addWidget(header);
 
@@ -636,7 +693,7 @@ void MainWindow::showDungeon(int index)
         v->setContentsMargins(0, 4, 0, 4);
         v->setSpacing(10);
 
-        auto *sw = new QCheckBox(QStringLiteral("启用副本刷取（关闭后点「开始」也不会执行）"), body);
+        auto *sw = new QCheckBox(tr("启用副本刷取（关闭后点「开始」也不会执行）"), body);
         sw->setChecked(d.enabled);
         connect(sw, &QCheckBox::toggled, this, [this, index](bool on) {
             m_cfg.dungeons[index].enabled = on;
@@ -644,9 +701,9 @@ void MainWindow::showDungeon(int index)
         });
         v->addWidget(sw);
 
-        auto *story = new QCheckBox(QStringLiteral("自动过剧情（选第一个选项 + 展开菜单点 Skip + 过完点 OK）"), body);
+        auto *story = new QCheckBox(tr("自动过剧情（选第一个选项 + 展开菜单点 Skip + 过完点 OK）"), body);
         story->setChecked(d.storyAuto);
-        story->setToolTip(QStringLiteral("剧情有选项，开启后自动选第一个；关闭则剧情完全手动"));
+        story->setToolTip(tr("剧情有选项，开启后自动选第一个；关闭则剧情完全手动"));
         connect(story, &QCheckBox::toggled, this, [this, index](bool on) {
             m_cfg.dungeons[index].storyAuto = on;
             saveConfig();
@@ -654,7 +711,7 @@ void MainWindow::showDungeon(int index)
         v->addWidget(story);
 
         auto *desc = new QLabel(
-            QStringLiteral("支持副本：主线关卡 / 模拟战斗（自动识别）\n"
+            tr("支持副本：主线关卡 / 模拟战斗（自动识别）\n"
                            "流程：检测「开始关卡」或「出击准备」→ 点击 → 准备页「出击」→ 战斗「Skip」→ 结算「下一步」→ 循环\n"
                            "剧情：开启「自动过剧情」后自动选第一个选项、展开右上角菜单点 Skip、过完点 OK；关闭则完全手动\n"
                            "失败：出现 DEFEAT / 战斗失败 / 敗北 时自动暂停"),
@@ -663,7 +720,7 @@ void MainWindow::showDungeon(int index)
         desc->setWordWrap(true);
         v->addWidget(desc);
 
-        m_pageLayout->addWidget(makeCard(QStringLiteral("副本刷取"), body));
+        m_pageLayout->addWidget(makeCard(tr("副本刷取"), body));
     }
     else if (!d.params.isEmpty())
     {
@@ -675,22 +732,22 @@ void MainWindow::showDungeon(int index)
         grid->setColumnStretch(1, 1);
         for (int i = 0; i < d.params.size(); ++i)
         {
-            auto *lb = new QLabel(d.params[i].label, body);
+            auto *lb = new QLabel(paramLabel(d.params[i]), body);
             lb->setObjectName("FieldLabel");
-            lb->setFixedWidth(80);
+            lb->setMinimumWidth(80);
             grid->addWidget(lb, i, 0);
             grid->addWidget(makeParamRow(d.params[i], i), i, 1);
         }
-        m_pageLayout->addWidget(makeCard(QStringLiteral("刷取设置"), body));
+        m_pageLayout->addWidget(makeCard(tr("刷取设置"), body));
     }
 
     // 停止条件说明：让用户知道什么时候会停下来
     {
         auto *tip = new QLabel(
             d.id == "battle"
-                ? QStringLiteral("停止条件：① 手动点「停止」　② 战斗失败（DEFEAT）自动暂停　"
+                ? tr("停止条件：① 手动点「停止」　② 战斗失败（DEFEAT）自动暂停　"
                                  "③ 未开启自动过剧情时剧情界面等待手动处理　④ 同一按钮连点 4 次界面无变化（游戏请求失败）自动停止")
-                : QStringLiteral("停止条件：① 所有购买项已达标　② 循环次数跑完　③ 货币清空后离开商店　"
+                : tr("停止条件：① 所有购买项已达标　② 循环次数跑完　③ 货币清空后离开商店　"
                                  "④ 余额清不掉或没有可买商品时停在商店　⑤ 同一按钮连点 4 次界面无变化（游戏请求失败）"),
             page);
         tip->setObjectName("Hint");
@@ -699,7 +756,7 @@ void MainWindow::showDungeon(int index)
     }
 
     if (d.hasShop)
-        m_pageLayout->addWidget(makeCard(QStringLiteral("商店策略"), nullptr), 1);
+        m_pageLayout->addWidget(makeCard(tr("商店策略"), nullptr), 1);
 
     m_pageLayout->addStretch();
     m_content->setWidget(page);
@@ -771,13 +828,28 @@ QWidget *MainWindow::makeParamRow(const Param &p, int index)
     if (p.type == "cycle")
     {
         auto *cb = new QComboBox(host);
-        cb->addItems(p.options);
-        cb->setCurrentText(p.value);
+        for (int oi = 0; oi < p.options.size(); ++oi)
+        {
+            const QString &opt = p.options[oi];
+            QString text = paramOptionLabel(p.key, opt);
+            if (oi < p.optionIds.size())
+            {
+                const QString localized =
+                    m_catalog.name(QStringLiteral("modes"), p.optionIds[oi], I18n::current());
+                if (!localized.isEmpty())
+                    text = localized;
+            }
+            cb->addItem(text, opt);
+        }
+        const int current = cb->findData(p.value);
+        cb->setCurrentIndex(current >= 0 ? current : 0);
         cb->setFixedWidth(140);
-        connect(cb, &QComboBox::currentTextChanged, this, [this, index](const QString &v) {
-            m_cfg.dungeons[m_dungeonIndex].params[index].value = v;
-            saveConfig();
-        });
+        connect(cb, QOverload<int>::of(&QComboBox::currentIndexChanged), this,
+                [this, index, cb](int) {
+                    m_cfg.dungeons[m_dungeonIndex].params[index].value =
+                        cb->currentData().toString();
+                    saveConfig();
+                });
         l->addWidget(cb);
     }
     else
@@ -794,7 +866,7 @@ QWidget *MainWindow::makeParamRow(const Param &p, int index)
             if (key == "area")
             {
                 if (m_capLabel)
-                    m_capLabel->setText(QStringLiteral("等级上限 %1").arg(levelCap()));
+                    m_capLabel->setText(tr("等级上限 %1").arg(levelCap()));
                 rebuildShop();
             }
         });
@@ -802,16 +874,16 @@ QWidget *MainWindow::makeParamRow(const Param &p, int index)
 
         if (key == "area")
         {
-            auto *unit = new QLabel(QStringLiteral("区"), host);
+            auto *unit = new QLabel(tr("区"), host);
             unit->setObjectName("Muted");
             l->addWidget(unit);
-            m_capLabel = new QLabel(QStringLiteral("等级上限 %1").arg(levelCap()), host);
+            m_capLabel = new QLabel(tr("等级上限 %1").arg(levelCap()), host);
             m_capLabel->setObjectName("Muted");
             l->addWidget(m_capLabel);
         }
         else
         {
-            auto *unit = new QLabel(QStringLiteral("次"), host);
+            auto *unit = new QLabel(tr("次"), host);
             unit->setObjectName("Muted");
             l->addWidget(unit);
         }
@@ -854,9 +926,35 @@ QVector<ShopItem> *MainWindow::currentItems()
     return nullptr;
 }
 
-// 区域 → 装备等级上限：1~100 区每 10 区 +10（100 区 = 110），101~200 区每 10 区 +5（200 区 = 160）
-int MainWindow::levelCap() const
+// 名称本地化：id 查目录；用户把名字改得和目录中文名不一样时，按“自定义名”原样显示。
+QString MainWindow::itemLabel(const ShopItem &it) const
 {
+    if (it.id.isEmpty())
+        return it.name;
+    const QString zh = m_catalog.zhName(QStringLiteral("items"), it.id);
+    if (zh.isEmpty())
+        return it.name;
+    if (!it.name.isEmpty() && it.name != zh)
+        return it.name;
+    const QString localized = m_catalog.name(QStringLiteral("items"), it.id, I18n::current());
+    return localized.isEmpty() ? it.name : localized;
+}
+
+QString MainWindow::subLabel(const ShopSub &sub) const
+{
+    if (sub.id.isEmpty())
+        return sub.name;
+    const QString zh = m_catalog.zhName(QStringLiteral("subs"), sub.id);
+    if (zh.isEmpty())
+        return sub.name;
+    if (!sub.name.isEmpty() && sub.name != zh)
+        return sub.name;
+    const QString localized = m_catalog.name(QStringLiteral("subs"), sub.id, I18n::current());
+    return localized.isEmpty() ? sub.name : localized;
+}
+
+// 区域 → 装备等级上限：1~100 区每 10 区 +10（100 区 = 110），101~200 区每 10 区 +5（200 区 = 160）
+int MainWindow::levelCap() const{
     int area = 90;
     for (const auto &p : m_cfg.dungeons[m_dungeonIndex].params)
         if (p.key == "area")
@@ -911,12 +1009,12 @@ void MainWindow::rebuildShop()
 
         auto *hnd = new QLabel(QStringLiteral("⠿"), cell);
         hnd->setObjectName("Handle");
-        hnd->setToolTip(QStringLiteral("拖动调整大类优先级"));
+        hnd->setToolTip(tr("拖动调整大类优先级"));
         ccl->addWidget(hnd);
 
         auto *chk = new QCheckBox(cell);
         chk->setObjectName("Tiny");
-        chk->setToolTip(QStringLiteral("是否刷取该大类"));
+        chk->setToolTip(tr("是否刷取该大类"));
         chk->setChecked(!s.disabledCategories.contains(s.categoryOrder[i]));
         connect(chk, &QCheckBox::toggled, this, [this, i](bool on) {
             auto &sh = currentShop();
@@ -948,9 +1046,9 @@ void MainWindow::rebuildShop()
 
     // 大类全选：勾选当前大类下所有子类的所有商品
     {
-        auto *allChk = new QCheckBox(QStringLiteral("全选"), catRow);
+        auto *allChk = new QCheckBox(tr("全选"), catRow);
         allChk->setObjectName("Tiny");
-        allChk->setToolTip(QStringLiteral("全选/取消该大类下的所有商品"));
+        allChk->setToolTip(tr("全选/取消该大类下的所有商品"));
         bool allOn = true;
         if (auto *subs = currentSubs(); subs)
             for (const auto &sub : *subs)
@@ -967,7 +1065,7 @@ void MainWindow::rebuildShop()
         cl->addWidget(allChk);
     }
 
-    auto *order = new QLabel(QStringLiteral("拖动 ⠿ 调整优先级"), catRow);
+    auto *order = new QLabel(tr("拖动 ⠿ 调整优先级"), catRow);
     order->setObjectName("Muted");
     cl->addWidget(order);
 
@@ -982,7 +1080,7 @@ void MainWindow::rebuildShop()
         auto *sl = new QHBoxLayout(subRow);
         sl->setContentsMargins(0, 0, 0, 0);
         sl->setSpacing(6);
-        auto *tag = new QLabel(QStringLiteral("子类"), subRow);
+        auto *tag = new QLabel(tr("子类"), subRow);
         tag->setObjectName("Muted");
         sl->addWidget(tag);
         for (int i = 0; i < subs->size(); ++i)
@@ -995,12 +1093,12 @@ void MainWindow::rebuildShop()
 
             auto *hnd = new QLabel(QStringLiteral("⠿"), cell);
             hnd->setObjectName("Handle");
-            hnd->setToolTip(QStringLiteral("拖动调整子类优先级"));
+            hnd->setToolTip(tr("拖动调整子类优先级"));
             scl->addWidget(hnd);
 
             auto *chk = new QCheckBox(cell);
             chk->setObjectName("Tiny");
-            chk->setToolTip(QStringLiteral("是否刷取该子类"));
+            chk->setToolTip(tr("是否刷取该子类"));
             chk->setChecked((*subs)[i].enabled);
             connect(chk, &QCheckBox::toggled, this, [this, i](bool on) {
                 if (auto *v = currentSubs(); v && i < v->size())
@@ -1011,7 +1109,7 @@ void MainWindow::rebuildShop()
             });
             scl->addWidget(chk);
 
-            auto *b = new QPushButton((*subs)[i].name, cell);
+            auto *b = new QPushButton(subLabel((*subs)[i]), cell);
             b->setObjectName("SubTab");
             b->setCheckable(true);
             b->setChecked(i == m_subIndex);
@@ -1030,9 +1128,9 @@ void MainWindow::rebuildShop()
 
         // 子类全选：勾选当前子类的所有商品
         {
-            auto *allChk = new QCheckBox(QStringLiteral("全选"), subRow);
+            auto *allChk = new QCheckBox(tr("全选"), subRow);
             allChk->setObjectName("Tiny");
-            allChk->setToolTip(QStringLiteral("全选/取消该子类的所有商品"));
+            allChk->setToolTip(tr("全选/取消该子类的所有商品"));
             bool allOn = true;
             if (m_subIndex < subs->size())
                 for (const auto &it : (*subs)[m_subIndex].items)
@@ -1076,7 +1174,7 @@ void MainWindow::rebuildItems()
     auto *items = currentItems();
     if (!items || items->isEmpty())
     {
-        auto *empty = new QLabel(QStringLiteral("这个子类还没有配置商品"), m_itemsHost);
+        auto *empty = new QLabel(tr("这个子类还没有配置商品"), m_itemsHost);
         empty->setObjectName("Muted");
         empty->setContentsMargins(6, 12, 0, 0);
         m_itemsLayout->addWidget(empty);
@@ -1092,19 +1190,19 @@ void MainWindow::rebuildItems()
         auto *hl = new QHBoxLayout(head);
         hl->setContentsMargins(8, 2, 8, 6);
         hl->setSpacing(8);
-        auto *c1 = new QLabel(QStringLiteral("优先级"), head);
+        auto *c1 = new QLabel(tr("优先级"), head);
         c1->setObjectName("Muted");
         c1->setFixedWidth(62);
-        auto *c2 = new QLabel(QStringLiteral("刷 / 商品"), head);
+        auto *c2 = new QLabel(tr("刷 / 商品"), head);
         c2->setObjectName("Muted");
-        auto *c3 = new QLabel(dailyCat ? QStringLiteral("当前持有")
-                                       : QStringLiteral("当前等级 / 持有"), head);
+        auto *c3 = new QLabel(dailyCat ? tr("当前持有")
+                                       : tr("当前等级 / 持有"), head);
         c3->setObjectName("Muted");
         c3->setFixedWidth(120);
-        auto *c4 = new QLabel(dailyCat ? QStringLiteral("占比") : QStringLiteral("目标"), head);
+        auto *c4 = new QLabel(dailyCat ? tr("占比") : tr("目标"), head);
         c4->setObjectName("Muted");
         c4->setFixedWidth(84);
-        auto *c5 = new QLabel(dailyCat ? QString() : QStringLiteral("满级"), head);
+        auto *c5 = new QLabel(dailyCat ? QString() : tr("满级"), head);
         c5->setObjectName("Muted");
         c5->setFixedWidth(56);
         hl->addWidget(c1);
@@ -1144,12 +1242,12 @@ QWidget *MainWindow::makeItemRow(int index)
 
     auto *hnd = new QLabel(QStringLiteral("⠿"), row);
     hnd->setObjectName("Handle");
-    hnd->setToolTip(QStringLiteral("拖动调整商品优先级"));
+    hnd->setToolTip(tr("拖动调整商品优先级"));
     l->addWidget(hnd);
 
     auto *en = new QCheckBox(row);
     en->setObjectName("Tiny");
-    en->setToolTip(QStringLiteral("是否刷取该商品"));
+    en->setToolTip(tr("是否刷取该商品"));
     en->setChecked(it.enabled);
     connect(en, &QCheckBox::toggled, this, [this, index](bool on) {
         if (auto *vec = currentItems(); vec && index < vec->size())
@@ -1160,18 +1258,18 @@ QWidget *MainWindow::makeItemRow(int index)
     });
     l->addWidget(en);
 
-    auto *name = new QLabel(it.name, row);
+    auto *name = new QLabel(itemLabel(it), row);
     name->setObjectName("ItemName");
-    name->setToolTip(QStringLiteral("双击可重命名"));
+    name->setToolTip(tr("双击可重命名"));
     l->addWidget(name, 1);
 
     // 属性备注（类型装备/圣遗物）
     {
         QString note;
         if (it.name.contains(QStringLiteral("传感器")) || it.name.contains(QStringLiteral("驱动器")))
-            note = QStringLiteral("HP + 攻击");
+            note = tr("HP + 攻击");
         else if (it.name.contains(QStringLiteral("喷气发动机")) || it.name.contains(QStringLiteral("专用电池")))
-            note = QStringLiteral("HP + 防御");
+            note = tr("HP + 防御");
         if (!note.isEmpty())
         {
             auto *noteLbl = new QLabel(note, row);
@@ -1231,7 +1329,7 @@ QWidget *MainWindow::makeItemRow(int index)
         });
         l->addWidget(target);
 
-        auto *maxCb = new QCheckBox(QStringLiteral("满级"), row);
+        auto *maxCb = new QCheckBox(tr("满级"), row);
         maxCb->setChecked(it.maxLevel);
         connect(maxCb, &QCheckBox::toggled, this, [this, index, target](bool on) {
             if (auto *vec = currentItems(); vec && index < vec->size())
@@ -1330,34 +1428,34 @@ void MainWindow::updateStatus()
     const bool armed = QFile::exists(m_armedPath);
     if (!QFile::exists(m_statusPath))
     {
-        m_statusPill->setText(QStringLiteral("● 未连接"));
+        m_statusPill->setText(tr("● 未连接"));
         m_statusPill->setProperty("state", "off");
     }
     else if (!armed)
     {
-        m_statusPill->setText(QStringLiteral("○ 已停止"));
+        m_statusPill->setText(tr("○ 已停止"));
         m_statusPill->setProperty("state", "off");
     }
     else if (paused)
     {
-        m_statusPill->setText(QStringLiteral("○ 已暂停"));
+        m_statusPill->setText(tr("○ 已暂停"));
         m_statusPill->setProperty("state", "paused");
     }
     else if (m_status.hint.startsWith(QStringLiteral("当前副本已关闭")))
     {
-        m_statusPill->setText(QStringLiteral("○ 已关闭"));
+        m_statusPill->setText(tr("○ 已关闭"));
         m_statusPill->setProperty("state", "off");
     }
     else
     {
-        m_statusPill->setText(QStringLiteral("● 运行中"));
+        m_statusPill->setText(tr("● 运行中"));
         m_statusPill->setProperty("state", "running");
     }
     m_statusPill->style()->unpolish(m_statusPill);
     m_statusPill->style()->polish(m_statusPill);
 
-    m_btnRun->setText(armed ? QStringLiteral("停止") : QStringLiteral("开始"));
-    m_btnPause->setText(paused ? QStringLiteral("继续") : QStringLiteral("暂停"));
+    m_btnRun->setText(armed ? tr("停止") : tr("开始"));
+    m_btnPause->setText(paused ? tr("继续") : tr("暂停"));
     m_btnPause->setEnabled(armed);
 
     // 脚本自行停止时提醒用户：弹窗 + 任务栏闪烁（截图模式下不弹，避免卡住）
@@ -1371,17 +1469,15 @@ void MainWindow::updateStatus()
         {
             QApplication::alert(this, 0);
             QMessageBox box(this);
-            box.setWindowTitle(QStringLiteral("自动化已停止"));
+            box.setWindowTitle(tr("自动化已停止"));
             box.setIcon(QMessageBox::Information);
             box.setTextFormat(Qt::RichText);
-            box.setText(QStringLiteral(
-                "<b style='font-size:14px'>自动化已停止</b><br/><br/>"
+            box.setText(tr("<b style='font-size:14px'>自动化已停止</b><br/><br/>"
                 "<span style='color:#c9d6e4'>原因：</span>%1<br/>"
                 "<span style='color:#c9d6e4'>时间：</span>%2")
                 .arg(m_status.stop.toHtmlEscaped(),
                      m_status.stopAt.isEmpty() ? QStringLiteral("-") : m_status.stopAt.toHtmlEscaped()));
-            box.setInformativeText(QStringLiteral(
-                "这是脚本自行结束，不是出错。\n"
+            box.setInformativeText(tr("这是脚本自行结束，不是出错。\n"
                 "请到游戏里手动处理（例如点「完成」离开商店），处理完可以再点「开始」继续。"));
             box.setStandardButtons(QMessageBox::Ok);
             box.exec();
@@ -1400,19 +1496,18 @@ void MainWindow::updateStatus()
         QApplication::alert(this, 0);
         auto *box = new QMessageBox(this);
         box->setAttribute(Qt::WA_DeleteOnClose);
-        box->setWindowTitle(paused ? QStringLiteral("已暂停") : QStringLiteral("运行提醒"));
+        box->setWindowTitle(paused ? tr("已暂停") : tr("运行提醒"));
         box->setIcon(QMessageBox::Warning);
         box->setTextFormat(Qt::RichText);
-        box->setText(QStringLiteral(
-            "<b style='font-size:14px'>%3</b><br/><br/>"
+        box->setText(tr("<b style='font-size:14px'>%3</b><br/><br/>"
             "<span style='color:#c9d6e4'>内容：</span>%1<br/>"
             "<span style='color:#c9d6e4'>时间：</span>%2")
             .arg(m_status.notice.toHtmlEscaped(),
                  m_status.noticeAt.isEmpty() ? QStringLiteral("-") : m_status.noticeAt.toHtmlEscaped(),
-                 paused ? QStringLiteral("已暂停") : QStringLiteral("运行提醒")));
+                 paused ? tr("已暂停") : tr("运行提醒")));
         box->setInformativeText(paused
-            ? QStringLiteral("自动化已暂停，请到游戏里手动处理；处理完点「继续」即可接着刷。")
-            : QStringLiteral("自动化仍在继续运行，无需干预。\n"
+            ? tr("自动化已暂停，请到游戏里手动处理；处理完点「继续」即可接着刷。")
+            : tr("自动化仍在继续运行，无需干预。\n"
                              "（例如迷宫战斗失败：游戏会进入结算，已获得的龙宫矿会照常用于购买。）"));
         box->setStandardButtons(QMessageBox::Ok);
         box->open();   // 非模态，不阻塞自动化
@@ -1422,20 +1517,20 @@ void MainWindow::updateStatus()
         m_lastNotice.clear();
     }
 
-    m_lbOre->setText(QStringLiteral("龙宫矿 %1").arg(m_status.ore));
+    m_lbOre->setText(tr("龙宫矿 %1").arg(m_status.ore));
     int remain = 0;
     for (auto v : m_status.dailyRemaining)
         remain += v;
-    m_lbDaily->setText(remain > 0 ? QStringLiteral("今日剩余 %1").arg(remain) : QStringLiteral("今日剩余 —"));
-    m_lbLoop->setText(m_status.loops > 0 ? QStringLiteral("轮次 %1/%2").arg(m_status.loop).arg(m_status.loops)
-                                         : QStringLiteral("轮次 —"));
+    m_lbDaily->setText(remain > 0 ? tr("今日剩余 %1").arg(remain) : tr("今日剩余 —"));
+    m_lbLoop->setText(m_status.loops > 0 ? tr("轮次 %1/%2").arg(m_status.loop).arg(m_status.loops)
+                                         : tr("轮次 —"));
     if (!m_status.stop.isEmpty() && !armed)
-        setScreenText(QStringLiteral("已停止：%1").arg(m_status.stop));
+        setScreenText(tr("已停止：%1").arg(m_status.stop));
     else if (!m_status.hint.isEmpty())
-        setScreenText(QStringLiteral("提示：%1").arg(m_status.hint));
+        setScreenText(tr("提示：%1").arg(m_status.hint));
     else
-        setScreenText(m_status.screen.isEmpty() ? QStringLiteral("当前 —")
-                                                : QStringLiteral("当前 %1").arg(m_status.screen));
+        setScreenText(m_status.screen.isEmpty() ? tr("当前 —")
+                                                : tr("当前 %1").arg(m_status.screen));
 }
 
 void MainWindow::setScreenText(const QString &text)
@@ -1486,8 +1581,29 @@ void MainWindow::updateMaxButton()
     if (!m_btnMax)
         return;
     m_btnMax->setText(m_maximized ? QStringLiteral("❐") : QStringLiteral("□"));
-    m_btnMax->setToolTip(m_maximized ? QStringLiteral("向下还原")
-                                     : QStringLiteral("最大化（双击标题栏也可以）"));
+    m_btnMax->setToolTip(m_maximized ? tr("向下还原")
+                                     : tr("最大化（双击标题栏也可以）"));
+}
+
+// 语言切换：界面文案是启动时装的翻译，所以最简单的做法是存设置 + 重启。
+void MainWindow::switchLanguage(const QString &code)
+{
+    if (code == I18n::current())
+        return;
+    I18n::setCurrent(code);
+
+    QMessageBox box(this);
+    box.setWindowTitle(tr("界面语言"));
+    box.setText(tr("界面语言已切换，重启配置器后生效。"));
+    box.setInformativeText(tr("现在需要重启吗？游戏里的自动化不受影响。"));
+    box.setStandardButtons(QMessageBox::Yes | QMessageBox::No);
+    box.button(QMessageBox::Yes)->setText(tr("立即重启"));
+    box.button(QMessageBox::No)->setText(tr("稍后"));
+    if (box.exec() == QMessageBox::Yes)
+    {
+        QProcess::startDetached(QCoreApplication::applicationFilePath(), QStringList());
+        QCoreApplication::quit();
+    }
 }
 
 bool MainWindow::nativeEvent(const QByteArray &eventType, void *message, qintptr *result)

@@ -573,7 +573,9 @@ textmap: profile=auto use=official-cn,zh-tw,jp,en,fan-cn,custom
 - `zh-tw.json`、`en.json` 初版；`jp.json` 补结算/主线/编成常见缺口；
 - 配置器新增「繁體中文」「English」；
 - 遗物点击改为 path-first；生命核心按 `mid=4002` 识别；
-- 迷宫内商店新增 `shop_relics_dump()`，按图标 AssetId 反查 `mid`。
+- 迷宫内商店新增 `shop_relics_dump()`，按图标 AssetId 反查 `mid`；
+- 英文遗物 `mid` 实测：`AssetId` 为空，最终靠 `MazeRelicMaster.Names`
+  名字字典兜底；详见 `75-SCORING-TABLES.md` 的「遗物 mid 获取顺序」。
 
 仍需：
 

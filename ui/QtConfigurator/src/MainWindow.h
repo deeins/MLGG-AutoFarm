@@ -2,6 +2,7 @@
 
 #include <QMainWindow>
 
+#include "Catalog.h"
 #include "Config.h"
 
 class QLabel;
@@ -52,6 +53,7 @@ private:
     void showLogWindow();
     void refreshLog(bool reset = false);
     QString logFilePath() const;
+    void switchLanguage(const QString &code);
 
     QWidget *makeCard(const QString &title, QWidget *body);
     QWidget *makeParamRow(const Param &p, int index);
@@ -68,9 +70,14 @@ private:
     QVector<ShopSub> *currentSubs();
     int levelCap() const;
 
+    // 名称按界面语言显示；用户改过名的保留用户名字
+    QString itemLabel(const ShopItem &it) const;
+    QString subLabel(const ShopSub &sub) const;
+
     // data
     AppConfig m_cfg;
     RuntimeStatus m_status;
+    ShopCatalog m_catalog;
     QString m_distDir;
     QString m_cfgPath;
     QString m_statusPath;

@@ -7,7 +7,8 @@
 
 struct ShopItem
 {
-    QString name;
+    QString id;             // 内置稳定 ID（如 equipment.phys.jet）；空 = 用户自定义
+    QString name;           // 中文 canonical / 用户自定义显示名
     bool enabled = true;
     int percent = 100;      // 每日：购买次数分配百分比
     int targetLevel = 0;    // 有等级商品：目标等级（0 = 未设置）
@@ -16,6 +17,7 @@ struct ShopItem
 
 struct ShopSub
 {
+    QString id;             // 内置稳定 ID（如 daily.report_1）
     QString name;
     bool enabled = true;
     QVector<ShopItem> items;
@@ -28,7 +30,8 @@ struct Param
     QString type = "int";   // int | cycle
     int min = 1;
     int max = 99;
-    QStringList options;
+    QStringList options;    // 显示/存储用的中文 canonical
+    QStringList optionIds;  // 与 options 平行的稳定 ID（fixed / until_done）
     QString value;
 };
 
@@ -57,7 +60,7 @@ struct Dungeon
 
 struct AppConfig
 {
-    int version = 2;
+    int version = 3;
     QString activeDungeon;
     // 文本适配表：auto / official-cn / zh-tw / en / jp / fan-cn / custom
     QString textProfile = "auto";

@@ -31,12 +31,32 @@ if errorlevel 1 goto :fail
 "%QT%\bin\moc.exe" src\ScoringDelegate.h -o "%OUT%\moc_ScoringDelegate.cpp"
 if errorlevel 1 goto :fail
 
+echo === i18n ===
+rem .ts files are in the repo; .qm are generated into OUT so the source tree stays clean.
+rem They are then embedded next to the Qt translations below.
+if exist "i18n\af_ja.ts" (
+    "%QT%\bin\lrelease.exe" "i18n\af_ja.ts" -qm "%OUT%\af_ja.qm"
+    if errorlevel 1 goto :fail
+)
+if exist "i18n\af_en.ts" (
+    "%QT%\bin\lrelease.exe" "i18n\af_en.ts" -qm "%OUT%\af_en.qm"
+    if errorlevel 1 goto :fail
+)
+if exist "%QT%\translations\qtbase_ja.qm" copy /y "%QT%\translations\qtbase_ja.qm" "%OUT%\" >nul
+if exist "%QT%\translations\qtbase_zh_CN.qm" copy /y "%QT%\translations\qtbase_zh_CN.qm" "%OUT%\" >nul
+
 echo === winres ===
 powershell -NoProfile -ExecutionPolicy Bypass -File "mkres.ps1" -Version "%VER%" -OutDir "%OUT%"
 if errorlevel 1 goto :fail
 
 echo === rcc ===
 "%QT%\bin\rcc.exe" -name theme theme.qrc -o "%OUT%\qrc_theme.cpp"
+if errorlevel 1 goto :fail
+if exist "%OUT%\i18n.qrc" (
+    "%QT%\bin\rcc.exe" -name i18n "%OUT%\i18n.qrc" -o "%OUT%\qrc_i18n.cpp"
+) else (
+    echo // no .qm, i18n resource skipped > "%OUT%\qrc_i18n.cpp"
+)
 if errorlevel 1 goto :fail
 if exist "%OUT%\appicon.qrc" (
     "%QT%\bin\rcc.exe" -name appicon "%OUT%\appicon.qrc" -o "%OUT%\qrc_appicon.cpp"
@@ -48,8 +68,8 @@ if errorlevel 1 goto :fail
 echo === cl ===
 cl /nologo /std:c++17 /Zc:__cplusplus /permissive- /utf-8 /EHsc /MD /O2 /W3 ^
    /I "%QT%\include" /I "%QT%\include\QtWidgets" /I "%QT%\include\QtCore" /I "%QT%\include\QtGui" ^
-   src\main.cpp src\MainWindow.cpp src\Config.cpp src\ScoringModel.cpp src\ScoringClient.cpp src\ScoringPage.cpp src\ScoringDelegate.cpp ^
-   "%OUT%\moc_MainWindow.cpp" "%OUT%\moc_ScoringModel.cpp" "%OUT%\moc_ScoringClient.cpp" "%OUT%\moc_ScoringPage.cpp" "%OUT%\moc_ScoringDelegate.cpp" "%OUT%\qrc_theme.cpp" "%OUT%\qrc_appicon.cpp" "%OUT%\app.res" ^
+   src\main.cpp src\MainWindow.cpp src\Config.cpp src\Catalog.cpp src\I18n.cpp src\ScoringModel.cpp src\ScoringClient.cpp src\ScoringPage.cpp src\ScoringDelegate.cpp ^
+   "%OUT%\moc_MainWindow.cpp" "%OUT%\moc_ScoringModel.cpp" "%OUT%\moc_ScoringClient.cpp" "%OUT%\moc_ScoringPage.cpp" "%OUT%\moc_ScoringDelegate.cpp" "%OUT%\qrc_theme.cpp" "%OUT%\qrc_appicon.cpp" "%OUT%\qrc_i18n.cpp" "%OUT%\app.res" ^
    /Fo"%OUT%\\" /Fe"%OUT%\AutoFarmConfigurator.exe" ^
    /link /LIBPATH:"%QT%\lib" Qt6Widgets.lib Qt6Gui.lib Qt6Core.lib user32.lib /SUBSYSTEM:WINDOWS /ENTRY:mainCRTStartup > "%OUT%\cl.log" 2>&1
 set "RC=%ERRORLEVEL%"

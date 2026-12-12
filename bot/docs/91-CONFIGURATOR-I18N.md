@@ -1,4 +1,4 @@
-# 91 · 配置器界面多语言（日本語 / English）
+﻿# 91 · 配置器界面多语言（日本語 / English）
 
 > 状态：**方案稿 v2（已按 2026-12-12 的决定更新），未实现。**
 > 范围：`ui/QtConfigurator` 自身窗口 / 菜单 / 日志 / 弹窗 / 运行状态提示。
@@ -412,3 +412,42 @@ P0–P3 可独立先发（界面日英），P4–P6 是数据层。
 3. 名称目录放在 `bot/dist/catalog/` 还是 `bot/data/`？（前者随包分发，后者像源表）
 4. 日文实体名（商品/子类）没有真实样本，是否需要等 DMM 抓取后再翻；
    否则先用"机敏技能报告Ⅰ"这类中文 + 少量直译，后续再替换。
+
+---
+
+## 10. 实现进度（2026-12-12）
+
+### 已完成（已编译 + 三语言截图验证）
+
+- **P0 基建**：`src/I18n.h/.cpp`（语言列表、系统检测、`.qm` 安装、字体链）；
+  `--lang zh|ja|en` 逃生参数；`build.bat` 增加 `lrelease` + `qtbase_*.qm` 拷贝，
+  `mkres.ps1` 生成 `i18n.qrc` 并打进 exe（`.qm` 不进源码树）。
+- **P1 文案**：`MainWindow.cpp` 全部界面文案 `tr()`（`.ts` 108 条，日/英 108/108）；
+  标题栏语言按钮（中/日/EN）+ 重启提示；`QMessageBox` 按钮随语言。
+- **P2 布局**：参数标签改最小宽度；游戏文本下拉按内容自适应；
+  最小窗口 1000×620；三种语言 × 1120×740 / 1000×620 截图无截断。
+- **P4（配置器侧，config v3）**：`items[].id` / `subs[].id` / `params[].optionIds`；
+  `bot/dist/catalog/shop_catalog.json`（商品/子类/模式/分类的名称目录）；
+  旧 v2 配置在 `load()` 时按 (分类, 子类名, 商品名) 自动补 id（幂等）；
+  显示按 id 查目录、改过名的商品仍显示自定义名；存回 config 的 name/value 不变，
+  Lua 侧现有按中文名的匹配不受影响。
+- 发布链路：`release.ps1` 新增 `Sync-Catalog` 与必需文件校验；
+  `tools/common.ps1` 的源码范围加入 `bot/dist/catalog/*.json`。
+
+### 两个坑
+
+1. `mkres.ps1` 必须保持**纯 ASCII**：PS 5.1 按 ANSI 解码，中文注释会吃掉换行，
+   导致 `i18n.qrc` 没生成、翻译静默不生效。
+2. 语言设置最早用 `QSettings` 写注册表，在受限令牌/沙箱里 `setValue` 返回
+   `AccessError`，表现为「选中文 → 重启 → 还是英文」。已改为
+   `ui-language.txt`（exe 同目录，失败退 `AppConfigLocation`），读取顺序：
+   文件 → 注册表 → 系统语言。排查看 `QSettings::status()` 是否为 1。
+
+### 仍未做
+
+- **Lua 侧按 id/mid 匹配**（P5）：现在仍按中文名，改名后刷取会失效；
+  `SHOP_TRACK` / `loops_mode` 也还没换成 id。
+- 评分表页全部文案（决定 #3 暂缓）。
+- `status.json` 的中文停止原因（§3.3，未决定 P7）。
+- 英文客户端 `Stock:` / `Today's Limit` 的 C# 正则（§6.3）。
+- 日文商品名是暂定直译（目录里 `_provisional: ["ja"]`），等 DMM 抓取校正。

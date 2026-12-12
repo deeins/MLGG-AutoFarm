@@ -1,0 +1,79 @@
+{
+  "_说明": "游戏实体名称目录。id 是稳定键，config.json v3 存 id；名称按界面语言显示，缺语言回落中文。mid 预留给“读游戏真实 ID”，0 = 未知。",
+  "_provisional": [ "ja" ],
+  "_provisional_note": "日文名暂按简中直译/游戏术语推测，等 DMM 客户端抓取后替换；英文名来自 2026-12-12 英文调装商店界面抓取。",
+  "version": 1,
+  "names": {
+    "categories": {
+      "daily": { "zh": "每日", "ja": "デイリー", "en": "Daily" },
+      "equipment": { "zh": "类型装备", "ja": "タイプ装備", "en": "Type Gear" },
+      "artifact": { "zh": "圣遗物", "ja": "聖遺物", "en": "Artifacts" },
+      "mining": { "zh": "采掘", "ja": "採掘", "en": "Mining" }
+    },
+    "subs": {
+      "daily.report_1": { "zh": "技能报告I", "ja": "スキルレポートI", "en": "Skill Report I" },
+      "daily.report_2": { "zh": "技能报告II", "ja": "スキルレポートII", "en": "Skill Report II" },
+      "daily.disk": { "zh": "磁盘", "ja": "ディスク", "en": "Disk" },
+      "daily.unit": { "zh": "单元", "ja": "ユニット", "en": "Unit" },
+      "equipment.phys": { "zh": "物理型", "ja": "物理型", "en": "Physical" },
+      "equipment.en": { "zh": "EN型", "ja": "EN型", "en": "EN" },
+      "equipment.agile": { "zh": "敏捷型", "ja": "敏捷型", "en": "Agile" },
+      "artifact.phys": { "zh": "物理型", "ja": "物理型", "en": "Physical" },
+      "artifact.en": { "zh": "EN型", "ja": "EN型", "en": "EN" },
+      "artifact.agile": { "zh": "敏捷型", "ja": "敏捷型", "en": "Agile" }
+    },
+    "modes": {
+      "fixed": { "zh": "固定次数", "ja": "回数指定", "en": "Fixed count" },
+      "until_done": { "zh": "目标完成", "ja": "目標達成まで", "en": "Until goals met" }
+    },
+    "items": {
+      "daily.report_1.clever": { "zh": "机敏技能报告Ⅰ", "ja": "機敏スキルレポートⅠ", "en": "Clever Skill Report I", "mid": 0 },
+      "daily.report_1.comical": { "zh": "逗趣技能报告I", "ja": "お茶目スキルレポートI", "en": "Comical Skill Report I", "mid": 0 },
+      "daily.report_1.cute": { "zh": "可爱技能报告I", "ja": "可愛いスキルレポートI", "en": "Cute Skill Report I", "mid": 0 },
+      "daily.report_1.shy": { "zh": "害羞技能报告I", "ja": "恥ずかしがりスキルレポートI", "en": "Shy Skill Report I", "mid": 0 },
+      "daily.report_1.smart": { "zh": "聪慧技能报告Ⅰ", "ja": "聡明スキルレポートⅠ", "en": "Smart Skill Report I", "mid": 0 },
+      "daily.report_1.brave": { "zh": "勇猛技能报告I", "ja": "勇猛スキルレポートI", "en": "Aggressive Skill Report I", "mid": 0 },
+      "daily.report_2.clever": { "zh": "机敏技能报告Ⅱ", "ja": "機敏スキルレポートⅡ", "en": "Clever Skill Report II", "mid": 0 },
+      "daily.report_2.comical": { "zh": "逗趣技能报告II", "ja": "お茶目スキルレポートII", "en": "Comical Skill Report II", "mid": 0 },
+      "daily.report_2.cute": { "zh": "可爱技能报告II", "ja": "可愛いスキルレポートII", "en": "Cute Skill Report II", "mid": 0 },
+      "daily.report_2.shy": { "zh": "害羞技能报告II", "ja": "恥ずかしがりスキルレポートII", "en": "Shy Skill Report II", "mid": 0 },
+      "daily.report_2.smart": { "zh": "聪慧技能报告Ⅱ", "ja": "聡明スキルレポートⅡ", "en": "Smart Skill Report II", "mid": 0 },
+      "daily.report_2.brave": { "zh": "勇猛技能报告II", "ja": "勇猛スキルレポートII", "en": "Aggressive Skill Report II", "mid": 0 },
+      "daily.disk.update": { "zh": "更新盘", "ja": "更新ディスク", "en": "Update Disk", "mid": 0 },
+      "daily.unit.update": { "zh": "更新单元", "ja": "更新ユニット", "en": "Update Unit", "mid": 0 },
+
+      "equipment.phys.jet": { "zh": "物理型装备：喷气发动机", "ja": "物理型装備：ジェットエンジン", "en": "Phys. Type Jet Engine", "mid": 0 },
+      "equipment.phys.battery": { "zh": "物理型专用电池", "ja": "物理型専用バッテリー", "en": "Phys. Type Battery", "mid": 0 },
+      "equipment.phys.actuator": { "zh": "物理型装备驱动器", "ja": "物理型装備アクチュエータ", "en": "Phys. Type Actuator", "mid": 0 },
+      "equipment.phys.sensor": { "zh": "物理型装备传感器", "ja": "物理型装備センサー", "en": "Phys. Type Sensor", "mid": 0 },
+      "equipment.en.jet": { "zh": "EN型装备：喷气发动机", "ja": "EN型装備：ジェットエンジン", "en": "EN Type Jet Engine", "mid": 0 },
+      "equipment.en.battery": { "zh": "EN型专用电池", "ja": "EN型専用バッテリー", "en": "EN Type Battery", "mid": 0 },
+      "equipment.en.actuator": { "zh": "EN型装备驱动器", "ja": "EN型装備アクチュエータ", "en": "EN Type Actuator", "mid": 0 },
+      "equipment.en.sensor": { "zh": "EN型装备传感器", "ja": "EN型装備センサー", "en": "EN Type Sensor", "mid": 0 },
+      "equipment.agile.jet": { "zh": "敏捷型装备：喷气发动机", "ja": "敏捷型装備：ジェットエンジン", "en": "Agile Type Jet Engine", "mid": 0 },
+      "equipment.agile.battery": { "zh": "敏捷型专用电池", "ja": "敏捷型専用バッテリー", "en": "Agile Type Battery", "mid": 0 },
+      "equipment.agile.actuator": { "zh": "敏捷型装备：驱动器", "ja": "敏捷型装備：アクチュエータ", "en": "Agile Type Actuator", "mid": 0 },
+      "equipment.agile.sensor": { "zh": "敏捷型装备传感器", "ja": "敏捷型装備センサー", "en": "Agile Type Sensor", "mid": 0 },
+
+      "artifact.phys.crit": { "zh": "圣遗物【暴击率】", "ja": "聖遺物【会心率】", "en": "Artifact [Crit Rate]", "mid": 0 },
+      "artifact.phys.speed": { "zh": "圣遗物【行动速度】", "ja": "聖遺物【行動速度】", "en": "Artifact [Action Speed]", "mid": 0 },
+      "artifact.phys.def": { "zh": "圣遗物【防御力】", "ja": "聖遺物【防御力】", "en": "Artifact [Defense]", "mid": 0 },
+      "artifact.phys.atk": { "zh": "圣遗物【攻击力】", "ja": "聖遺物【攻撃力】", "en": "Artifact [Attack]", "mid": 0 },
+      "artifact.phys.hp": { "zh": "圣遗物【HP】", "ja": "聖遺物【HP】", "en": "Artifact [HP]", "mid": 0 },
+      "artifact.en.crit": { "zh": "圣遗物【暴击率】", "ja": "聖遺物【会心率】", "en": "Artifact [Crit Rate]", "mid": 0 },
+      "artifact.en.speed": { "zh": "圣遗物【行动速度】", "ja": "聖遺物【行動速度】", "en": "Artifact [Action Speed]", "mid": 0 },
+      "artifact.en.def": { "zh": "圣遗物【防御力】", "ja": "聖遺物【防御力】", "en": "Artifact [Defense]", "mid": 0 },
+      "artifact.en.atk": { "zh": "圣遗物【攻击力】", "ja": "聖遺物【攻撃力】", "en": "Artifact [Attack]", "mid": 0 },
+      "artifact.en.hp": { "zh": "圣遗物【HP】", "ja": "聖遺物【HP】", "en": "Artifact [HP]", "mid": 0 },
+      "artifact.agile.crit": { "zh": "圣遗物【暴击率】", "ja": "聖遺物【会心率】", "en": "Artifact [Crit Rate]", "mid": 0 },
+      "artifact.agile.speed": { "zh": "圣遗物【行动速度】", "ja": "聖遺物【行動速度】", "en": "Artifact [Action Speed]", "mid": 0 },
+      "artifact.agile.def": { "zh": "圣遗物【防御力】", "ja": "聖遺物【防御力】", "en": "Artifact [Defense]", "mid": 0 },
+      "artifact.agile.atk": { "zh": "圣遗物【攻击力】", "ja": "聖遺物【攻撃力】", "en": "Artifact [Attack]", "mid": 0 },
+      "artifact.agile.hp": { "zh": "圣遗物【HP】", "ja": "聖遺物【HP】", "en": "Artifact [HP]", "mid": 0 },
+
+      "mining.fund": { "zh": "采掘效率 (资金)", "ja": "採掘効率（資金）", "en": "Mining Efficiency (Funds)", "mid": 0 },
+      "mining.tech": { "zh": "采掘效率 (技术报告)", "ja": "採掘効率（技術レポート）", "en": "Mining Efficiency (Tech Report)", "mid": 0 },
+      "mining.training": { "zh": "采掘效率 (训练报告)", "ja": "採掘効率（訓練レポート）", "en": "Mining Efficiency (Training Report)", "mid": 0 }
+    }
+  }
+}
