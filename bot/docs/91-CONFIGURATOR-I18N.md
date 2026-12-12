@@ -439,6 +439,8 @@ P0–P3 可独立先发（界面日英），P4–P6 是数据层。
   以及每日/装备商品名的 exact；配置器「当前持有」改为按目录里的中/日/英名
   逐个匹配 `itemMeta`，不再只认中文键。
   用 `.tmp/textmap-test`（真实 `TextMap.cs` 编译）验证过归一结果。
+  另：英文把「更新盘」写作 **`Update Disc`**（Disc 不是 Disk），漏映射会导致
+  Disk 子类整项买不到；`Update Disk` / `Update Disc` 两条都保留。
 
 ### 两个坑
 
