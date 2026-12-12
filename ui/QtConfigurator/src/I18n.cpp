@@ -93,6 +93,7 @@ QString I18n::systemDefault()
     {
     case QLocale::Japanese: return QStringLiteral("ja");
     case QLocale::Chinese: return QStringLiteral("zh");
+    case QLocale::English: return QStringLiteral("en");
     default: return QStringLiteral("zh");
     }
 }

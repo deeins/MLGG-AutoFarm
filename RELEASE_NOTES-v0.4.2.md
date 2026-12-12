@@ -68,7 +68,7 @@
 ### 下载
 
 - `MLGG-AutoFarm-v0.4.2-win-x64.zip`（64.4 MB）
-- SHA256：`36bffaa43ce9f7506a3cd5ea781a4da24091fabe2ae62effa8f8ec95f178de7d`
+- SHA256：`1d89835144be436975d1b560d2da3fca52cd3eb9fa287a59b5f658cdad54a7f2`
 
 ### 安装 / 升级
 
@@ -117,7 +117,7 @@
 - 修复外援池误判为空、同角色多卡判重
 
 下载：`MLGG-AutoFarm-v0.4.2-win-x64.zip`（64.4 MB）
-SHA256：`36bffaa43ce9f7506a3cd5ea781a4da24091fabe2ae62effa8f8ec95f178de7d`
+SHA256：`1d89835144be436975d1b560d2da3fca52cd3eb9fa287a59b5f658cdad54a7f2`
 
 界面语言只影响配置器；游戏文本保持「自动」即可。
 第一次启动会慢 1-5 分钟（生成 interop），之后正常。
