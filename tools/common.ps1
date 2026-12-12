@@ -208,6 +208,7 @@ function Test-SourcePath {
     if ($r -match '\.(bak|old|log|pdb|user|suo)$' -or $r -match '\.bak-' -or $r -match '\.old\d+$') { return $false }
     if ($r -match '_out\.txt$') { return $false }   # 临时输出，例如 ui\QtConfigurator\t_run_out.txt
     if ($r -match '\.local\.md$') { return $false } # 个人本地笔记（如 COMMIT.local.md），不入库
+    if ($r -match '^RELEASE_NOTES-.*\.md$') { return $false } # 发布文案自用，不入库
     if ($r -match '(^|\\)Thumbs\.db$|(^|\\)desktop\.ini$') { return $false }
     return $true
 }

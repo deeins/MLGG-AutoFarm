@@ -1,4 +1,4 @@
-﻿# 发布手册
+# 发布手册
 
 从源码打出可发布的 zip、包里放了什么、玩家侧会看到什么、发版前要检查什么。
 命令默认在**仓库根目录**执行；`<game>` 指游戏根目录（含 `muv_luv_girlsgarden*_Data` 的目录，Steam 版是 `..._cl_Data`，DMM e 服是 `...x_cl_Data`）。
@@ -24,6 +24,9 @@ dist\release\MLGG-AutoFarm-v0.4.2\AutoFarm\                ← 组装目录，�
 > 包里的 `bot\dist\config.json` 来自 **`packaging\default-config.json`**（干净的默认值），
 > 不是 `bot\dist\config.json`——后者是本机正在用的配置（区域、开关、故事自动等），
 > 不会被打进包。要改新用户的默认设置，改 `packaging\default-config.json`。
+>
+> 发布文案（GitHub Release 正文/群短版）是自用文件，放在 **`dist\release\RELEASE_NOTES-v<版本>.md`**，
+> 不入库（`.gitignore` 已排除）；上传 Release 时从 CHANGELOG 对应段落或这份本地文案里贴。
 
 上传到 GitHub Release：
 
