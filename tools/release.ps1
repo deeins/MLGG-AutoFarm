@@ -97,6 +97,20 @@ function Sync-Catalog([string]$DestDist) {
     Good ("名称目录 {0} 个文件" -f $n)
 }
 
+# 默认配置：优先用 packaging/default-config.json（干净的发布默认值），
+# 避免把开发者本机在用的 config.json（区域、开关、故事自动等）当成新用户默认。
+function Sync-DefaultConfig([string]$DestDist) {
+    $packaged = Join-Path $root 'packaging\default-config.json'
+    $src = if (Test-Path $packaged) { $packaged } else { Join-Path $distDir 'config.json' }
+    if (-not (Test-Path $src)) { Die "找不到默认 config.json（$src）" }
+    Copy-Item -LiteralPath $src -Destination (Join-Path $DestDist 'config.json') -Force
+    if ($src -eq $packaged) {
+        Good '默认配置：packaging/default-config.json'
+    } else {
+        Warn 'packaging/default-config.json 不存在，默认配置用了 bot\dist\config.json（可能是本机在用的设置）'
+    }
+}
+
 # 重写 build-info.json（BepInEx 只记摘要，其余逐文件记 sha256）
 function Write-BuildInfo([string]$AppDir, $BepInfo) {
     $bepRoot = Join-Path $AppDir 'bepinex'
@@ -341,11 +355,12 @@ if ($DataOnly) {
     $rd = Join-Path $app 'bot\dist'
     if (-not (Test-Path $rd)) { Die "发布目录里没有 bot\dist：$rd" }
 
-    foreach ($f in @('logic.lua', 'rules.txt', 'config.json')) {
+    foreach ($f in @('logic.lua', 'rules.txt')) {
         $dst = Join-Path $rd $f
         Copy-Item -LiteralPath (Join-Path $distDir $f) -Destination $dst -Force
         Good ("{0,-11} -> {1:N0} 字节" -f $f, (Get-Item $dst).Length)
     }
+    Sync-DefaultConfig $rd
     Sync-TextMap $rd
     Sync-Catalog $rd
 
@@ -445,9 +460,10 @@ $ms = Join-Path $stage2 'MoonSharp.Interpreter.dll'
 if (-not (Test-Path $ms)) { $ms = Join-Path $distDir 'MoonSharp.Interpreter.dll' }
 if (-not (Test-Path $ms)) { Die '找不到 MoonSharp.Interpreter.dll' }
 Copy-Item -LiteralPath $ms -Destination $rd -Force
-foreach ($f in @('logic.lua', 'rules.txt', 'config.json')) {
+foreach ($f in @('logic.lua', 'rules.txt')) {
     Copy-Item -LiteralPath (Join-Path $distDir $f) -Destination $rd -Force
 }
+Sync-DefaultConfig $rd
 Sync-TextMap $rd
 Sync-Catalog $rd
 

@@ -105,7 +105,9 @@
 - 同步工具：`tools/sync_to_repo.ps1` / `tools/common.ps1` 扫描遇到不可读文件不再崩溃；
   源码范围排除 `bot/tools/python/`（随包运行时）与 `bot/data/scoring/.backup/`（自动备份），
   避免把 13MB 二进制和备份提交进仓库；新增的名称目录 `bot/dist/catalog/` 纳入源码范围。
-- 打包：`release.ps1` 构建前把 `VERSION` 写进 `BuildVersion.cs`，插件自报版本与发布版本一致
+- 打包：默认配置改由 `packaging/default-config.json` 提供，避免把本机在用的
+  `bot/dist/config.json`（区域、开关、故事自动）当成新用户默认；`release.ps1`
+  构建前把 `VERSION` 写进 `BuildVersion.cs`，插件自报版本与发布版本一致
   （之前 DLL 里仍是旧版本号）。
 - 数据：路线 `EVENT` 基础分 40、僵尸黑客特殊加成 35、遗物评级微调（`擦除者＋` 为测试用 E）。
 

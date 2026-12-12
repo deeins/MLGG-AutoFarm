@@ -1,4 +1,4 @@
-﻿# 发布手册
+# 发布手册
 
 从源码打出可发布的 zip、包里放了什么、玩家侧会看到什么、发版前要检查什么。
 命令默认在**仓库根目录**执行；`<game>` 指游戏根目录（含 `muv_luv_girlsgarden*_Data` 的目录，Steam 版是 `..._cl_Data`，DMM e 服是 `...x_cl_Data`）。
@@ -16,10 +16,14 @@ pwsh -File tools\release.ps1
 产物：
 
 ```
-dist\release\MLGG-AutoFarm-v0.4.2-win-x64.zip   49.7 MB   ← 上传这个
+dist\release\MLGG-AutoFarm-v0.4.2-win-x64.zip   57.5 MB   ← 上传这个
 dist\release\SHA256SUMS.txt                                ← 和 zip 一起上传
 dist\release\MLGG-AutoFarm-v0.4.2\AutoFarm\                ← 组装目录，可直接试装
 ```
+
+> 包里的 `bot\dist\config.json` 来自 **`packaging\default-config.json`**（干净的默认值），
+> 不是 `bot\dist\config.json`——后者是本机正在用的配置（区域、开关、故事自动等），
+> 不会被打进包。要改新用户的默认设置，改 `packaging\default-config.json`。
 
 上传到 GitHub Release：
 
@@ -83,8 +87,9 @@ MLGG-AutoFarm-v0.4.2-win-x64.zip
       │  ├─ MoonSharp.Interpreter.dll   Lua 解释器
       │  ├─ logic.lua                   bot/scripts 合成的脚本（引擎只读这个）
       │  ├─ rules.txt                   界面规则
-      │  ├─ config.json                 默认配置
-      │  └─ textmap\                    多版本文本适配表（官方中文/日文/汉化）
+      │  ├─ config.json                 默认配置（来自 packaging\default-config.json）
+      │  ├─ textmap\                    多版本文本适配表（官方中文/日文/繁中/英文/汉化）
+      │  └─ catalog\shop_catalog.json   商品名称目录（配置器多语言显示用）
       ├─ scripts\                       Lua 模块源码（17 个模块 + build_order.txt）
       └─ tools\sync_scripts.ps1         改完模块重新合成 dist\logic.lua
 ```
