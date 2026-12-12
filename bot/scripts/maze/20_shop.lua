@@ -75,10 +75,22 @@ local SHOP_ALIASES = {
     ["MiningEfficiency(TrainingReport)"] = "采掘效率 (训练报告)",
 }
 
+-- 别名表统一去冒号后再查：同一件装备在不同语言/版本里
+-- 「物理型装备:传感器」和「物理型装备传感器」都出现过，冒号不该影响匹配。
+local SHOP_ALIAS_NORM = {}
+for k, v in pairs(SHOP_ALIASES) do
+    local nk = norm(k):gsub(":", "")
+    if not SHOP_ALIAS_NORM[nk] then SHOP_ALIAS_NORM[nk] = v end
+end
+
+local function canon_key(s)
+    return (norm(s):gsub(":", ""))
+end
+
 local function canon_shop_name(name)
-    local n = norm(name)
-    local alias = SHOP_ALIASES[n]
-    if alias then return norm(alias) end
+    local n = canon_key(name)
+    local alias = SHOP_ALIAS_NORM[n]
+    if alias then return canon_key(alias) end
     -- 商店 MasterData 偶尔仍是繁體：先做最小的术语转换，再走别名/包含匹配
     n = n:gsub("報告", "报告")
         :gsub("聖遺物", "圣遗物")
@@ -96,8 +108,11 @@ local function canon_shop_name(name)
         :gsub("電池", "电池")
         :gsub("噴氣", "喷气")
         :gsub("發動機", "发动机")
-    alias = SHOP_ALIASES[n]
-    if alias then return norm(alias) end
+        :gsub("單元", "单元")
+        :gsub("磁碟", "磁盘")
+        :gsub("盤", "盘")
+    alias = SHOP_ALIAS_NORM[n]
+    if alias then return canon_key(alias) end
     return n
 end
 
