@@ -67,8 +67,8 @@
 
 ### 下载
 
-- `MLGG-AutoFarm-v0.4.2-win-x64.zip`（57.5 MB）
-- SHA256：`3f86a2b0eac05ab23428901dc532a927cd0e763f6fe29d93c4e5847d71923670`
+- `MLGG-AutoFarm-v0.4.2-win-x64.zip`（64.4 MB）
+- SHA256：`36bffaa43ce9f7506a3cd5ea781a4da24091fabe2ae62effa8f8ec95f178de7d`
 
 ### 安装 / 升级
 
@@ -116,8 +116,8 @@
 - 评分表可编辑/保存/校验，内置 Python 不用自己装
 - 修复外援池误判为空、同角色多卡判重
 
-下载：`MLGG-AutoFarm-v0.4.2-win-x64.zip`（57.5 MB）
-SHA256：`3f86a2b0eac05ab23428901dc532a927cd0e763f6fe29d93c4e5847d71923670`
+下载：`MLGG-AutoFarm-v0.4.2-win-x64.zip`（64.4 MB）
+SHA256：`36bffaa43ce9f7506a3cd5ea781a4da24091fabe2ae62effa8f8ec95f178de7d`
 
 界面语言只影响配置器；游戏文本保持「自动」即可。
 第一次启动会慢 1-5 分钟（生成 interop），之后正常。

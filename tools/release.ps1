@@ -97,6 +97,49 @@ function Sync-Catalog([string]$DestDist) {
     Good ("名称目录 {0} 个文件" -f $n)
 }
 
+# 评分表依赖：随包 Python 运行时 + scoring_api + xlsx 源表 + 导入/导出脚本
+function Sync-Scoring([string]$AppDir) {
+    $pySrc      = Join-Path $botDir 'tools\python'
+    $scoringSrc = Join-Path $botDir 'tools\scoring'
+    $dataSrc    = Join-Path $botDir 'data\scoring'
+    $toolsDst   = Join-Path $AppDir 'bot\tools'
+    New-Item -ItemType Directory -Path $toolsDst -Force | Out-Null
+
+    if (Test-Path $pySrc) {
+        $pyDst = Join-Path $toolsDst 'python'
+        if (Test-Path $pyDst) { Remove-Item -LiteralPath $pyDst -Recurse -Force }
+        Copy-Item -LiteralPath $pySrc -Destination $toolsDst -Recurse -Force
+        $mb = ((Get-ChildItem -LiteralPath $pyDst -Recurse -File | Measure-Object Length -Sum).Sum / 1MB)
+        Good ("随包 Python 运行时 {0:N1} MB" -f $mb)
+    } else {
+        Warn 'bot\tools\python 不存在：评分表需要用户自己装 Python'
+    }
+
+    if (Test-Path $scoringSrc) {
+        $dst = Join-Path $toolsDst 'scoring'
+        if (Test-Path $dst) { Remove-Item -LiteralPath $dst -Recurse -Force }
+        Copy-Item -LiteralPath $scoringSrc -Destination $toolsDst -Recurse -Force
+        Get-ChildItem -LiteralPath $dst -Recurse -Directory -Filter '__pycache__' -ErrorAction SilentlyContinue |
+            Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
+    } else {
+        Warn 'bot\tools\scoring 不存在：配置器评分表页无法工作'
+    }
+
+    if (Test-Path $dataSrc) {
+        $dst = Join-Path $AppDir 'bot\data\scoring'
+        New-Item -ItemType Directory -Path $dst -Force | Out-Null
+        Copy-Item -Path (Join-Path $dataSrc '*.xlsx') -Destination $dst -Force
+        Good ("评分表源表 {0} 个 xlsx" -f @(Get-ChildItem -LiteralPath $dst -Filter '*.xlsx').Count)
+    } else {
+        Warn 'bot\data\scoring 不存在：评分表页没有数据源'
+    }
+
+    foreach ($c in @('导入角色评分.cmd', '导入路线评分.cmd', '导入遗物评级.cmd', '导出路线评分.cmd')) {
+        $src = Join-Path $botDir "tools\$c"
+        if (Test-Path $src) { Copy-Item -LiteralPath $src -Destination $toolsDst -Force }
+    }
+}
+
 # 默认配置：优先用 packaging/default-config.json（干净的发布默认值），
 # 避免把开发者本机在用的 config.json（区域、开关、故事自动等）当成新用户默认。
 function Sync-DefaultConfig([string]$DestDist) {
@@ -368,6 +411,7 @@ if ($DataOnly) {
     $scriptModules = Sync-ScriptTree $app
     Good ("脚本模块 {0} 个已同步" -f $scriptModules.Count)
     Test-ScriptMerge $app $scriptModules
+    Sync-Scoring $app
 
     $bepInfo = Get-BepInfo $app
     $n = Write-BuildInfo $app $bepInfo
@@ -471,6 +515,7 @@ Sync-Catalog $rd
 $scriptModules = Sync-ScriptTree $app
 Good ("脚本模块 {0} 个 + build_order.txt 已随包" -f $scriptModules.Count)
 Test-ScriptMerge $app $scriptModules
+Sync-Scoring $app
 
 # 4.3 内置 BepInEx（没有装过 BepInEx 的玩家直接能用）
 $bepInfo = $null
@@ -534,6 +579,9 @@ $required = @(
     'bot\scripts\build_order.txt',
     'bot\scripts\logic.lua',
     'bot\tools\sync_scripts.ps1',
+    'bot\tools\scoring\scoring_api.py',
+    'bot\tools\python\python.exe',
+    'bot\data\scoring\relics.xlsx',
     'install.bat', 'install.ps1', 'uninstall.bat', 'uninstall.ps1', 'README.txt'
 )
 $missing = @($required | Where-Object { -not (Test-Path (Join-Path $app $_)) })

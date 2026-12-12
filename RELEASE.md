@@ -1,4 +1,4 @@
-# 发布手册
+﻿# 发布手册
 
 从源码打出可发布的 zip、包里放了什么、玩家侧会看到什么、发版前要检查什么。
 命令默认在**仓库根目录**执行；`<game>` 指游戏根目录（含 `muv_luv_girlsgarden*_Data` 的目录，Steam 版是 `..._cl_Data`，DMM e 服是 `...x_cl_Data`）。
@@ -16,7 +16,7 @@ pwsh -File tools\release.ps1
 产物：
 
 ```
-dist\release\MLGG-AutoFarm-v0.4.2-win-x64.zip   57.5 MB   ← 上传这个
+dist\release\MLGG-AutoFarm-v0.4.2-win-x64.zip   64.4 MB   ← 上传这个
 dist\release\SHA256SUMS.txt                                ← 和 zip 一起上传
 dist\release\MLGG-AutoFarm-v0.4.2\AutoFarm\                ← 组装目录，可直接试装
 ```
@@ -91,7 +91,12 @@ MLGG-AutoFarm-v0.4.2-win-x64.zip
       │  ├─ textmap\                    多版本文本适配表（官方中文/日文/繁中/英文/汉化）
       │  └─ catalog\shop_catalog.json   商品名称目录（配置器多语言显示用）
       ├─ scripts\                       Lua 模块源码（17 个模块 + build_order.txt）
-      └─ tools\sync_scripts.ps1         改完模块重新合成 dist\logic.lua
+      ├─ data\scoring\                  评分表源表（relics/routes/characters.xlsx）
+      └─ tools\
+         ├─ sync_scripts.ps1           改完模块重新合成 dist\logic.lua
+         ├─ scoring\                   scoring_api.py 等评分表接口
+         ├─ python\                    随包 Python 运行时（标准库 + openpyxl，约 13.5MB）
+         └─ 导入*.cmd / 导出*.cmd      评分表导入导出入口
 ```
 
 ### 安装做了什么
