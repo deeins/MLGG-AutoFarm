@@ -953,6 +953,30 @@ QString MainWindow::subLabel(const ShopSub &sub) const
     return localized.isEmpty() ? sub.name : localized;
 }
 
+QString MainWindow::itemMetaValue(const ShopItem &it) const
+{
+    // C# 写的 itemMeta 键是“归一化后的商店行名”，随游戏语言而变。
+    // 依次试：配置里的名字、目录里的中/日/英名，命中哪个算哪个。
+    QStringList keys{it.name};
+    if (!it.id.isEmpty())
+    {
+        for (const char *lang : {"zh", "ja", "en"})
+        {
+            const QString name =
+                m_catalog.name(QStringLiteral("items"), it.id, QString::fromLatin1(lang));
+            if (!name.isEmpty() && !keys.contains(name))
+                keys << name;
+        }
+    }
+    for (const QString &key : keys)
+    {
+        const auto found = m_status.itemMeta.constFind(key);
+        if (found != m_status.itemMeta.constEnd())
+            return found.value();
+    }
+    return QStringLiteral("—");
+}
+
 // 区域 → 装备等级上限：1~100 区每 10 区 +10（100 区 = 110），101~200 区每 10 区 +5（200 区 = 160）
 int MainWindow::levelCap() const{
     int area = 90;
@@ -1282,7 +1306,7 @@ QWidget *MainWindow::makeItemRow(int index)
 
     if (daily)
     {
-        auto *meta = new QLabel(m_status.itemMeta.value(it.name, QStringLiteral("—")), row);
+        auto *meta = new QLabel(itemMetaValue(it), row);
         meta->setObjectName("Muted");
         meta->setFixedWidth(120);
         l->addWidget(meta);
@@ -1305,7 +1329,7 @@ QWidget *MainWindow::makeItemRow(int index)
     }
     else
     {
-        auto *cur = new QLabel(m_status.itemMeta.value(it.name, QStringLiteral("—")), row);
+        auto *cur = new QLabel(itemMetaValue(it), row);
         cur->setObjectName("Muted");
         cur->setFixedWidth(120);
         l->addWidget(cur);

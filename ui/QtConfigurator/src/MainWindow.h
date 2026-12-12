@@ -73,6 +73,8 @@ private:
     // 名称按界面语言显示；用户改过名的保留用户名字
     QString itemLabel(const ShopItem &it) const;
     QString subLabel(const ShopSub &sub) const;
+    // 当前持有 / 当前等级：itemMeta 的键可能是中文、日文或英文，按目录逐个试
+    QString itemMetaValue(const ShopItem &it) const;
 
     // data
     AppConfig m_cfg;

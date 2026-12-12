@@ -1,4 +1,4 @@
-﻿# 91 · 配置器界面多语言（日本語 / English）
+# 91 · 配置器界面多语言（日本語 / English）
 
 > 状态：**方案稿 v2（已按 2026-12-12 的决定更新），未实现。**
 > 范围：`ui/QtConfigurator` 自身窗口 / 菜单 / 日志 / 弹窗 / 运行状态提示。
@@ -433,6 +433,12 @@ P0–P3 可独立先发（界面日英），P4–P6 是数据层。
   Lua 侧现有按中文名的匹配不受影响。
 - 发布链路：`release.ps1` 新增 `Sync-Catalog` 与必需文件校验；
   `tools/common.ps1` 的源码范围加入 `bot/dist/catalog/*.json`。
+- **英文每日商品无法购买（2026-12-12 修复）**：英文界面写的是
+  `Today's Limit: 24/24`，`daily_available()` 只认 `今日购买次数`，读不到次数
+  （返回 -1）就整类跳过。已补 `en.json`：`Today's Limit` / `Stock:` 的 replace，
+  以及每日/装备商品名的 exact；配置器「当前持有」改为按目录里的中/日/英名
+  逐个匹配 `itemMeta`，不再只认中文键。
+  用 `.tmp/textmap-test`（真实 `TextMap.cs` 编译）验证过归一结果。
 
 ### 两个坑
 
