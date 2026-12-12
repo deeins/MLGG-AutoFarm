@@ -44,6 +44,27 @@
 
 `auto` 继续合并所有表；但英文/繁中需要防止把路线枚举（`BATTLE` 等）误映射成中文。
 
+### 2.1 已确认的支持范围
+
+| 客户端 | 官方语言 | 说明 |
+|---|---|---|
+| Steam | 简体中文 / 繁體中文 / English | 三种 UI 都可以直接用 Steam 客户端抓取 |
+| DMM | 日本語 | 需要 DMM 版才能拿到日文 UI 样本 |
+| e 服免安装 | 日本語 | 可作为日文对照，但不作为主要来源 |
+
+日文不再要求 Steam 提供；繁中/英文不需要 DMM。
+
+### 2.2 其他语言
+
+其他语言（韩文、法文等）不纳入本轮实现，由其他开发者按同一 schema 增加：
+
+```text
+bot/dist/textmap/<id>.json
+```
+
+只要 `auto` 能加载、`exact/replace` 能归一成官方简体中文即可；不需要改 C#。
+配置器后续可以动态列出 `textmap/*.json` 的 `name`，而不是写死下拉项。
+
 ---
 
 ## 3. TextMap 引擎需要补的能力
@@ -140,6 +161,25 @@ raw
 - 启动日志打印 `detected=jp,en,...`，方便排障。
 
 不要用 anchors 自动切换 profile 并影响实际匹配；`auto` 仍然合并所有表，避免误判。
+
+### 3.5 字体与“自动匹配”
+
+**字体不参与解析，也不需要解析。**
+
+- 插件读的是 `TMP_Text.text` / `Button.Label` 的字符串，不是字形或字体文件；
+- `auto` 不是“识别字体后自动选表”，而是**同时加载所有 profile**；
+- 日语之前能用，是因为 `jp.json` 里有假名/日文按钮的 `exact/replace`，不是因为字体；
+- 英文/繁中只要 Unicode 文本正确，游戏字体由游戏自己处理，插件不用换字体；
+- 如果想做语言诊断，优先用 `anchors` 文本（如 `開始關卡` / `Quest Start` / `クエスト開始`），不要依赖 `TMP_FontAsset.name`；
+- 字体资产名在不同平台/版本可能共用或回退，作为匹配依据不稳定。
+
+可选的诊断字段（只记录，不参与决策）：
+
+```text
+text_items() 里附带 font=当前 TMP_FontAsset.name
+```
+
+用于排查“字体缺字/fallback”，不要用它判断语言。
 
 ---
 
@@ -316,12 +356,13 @@ DMM 客户端是日文来源；e 服 UI 也是日文，可用于对照。
 t:find("恢复") / "回复" / "治疗" / "生命核心" / "完全恢复" / "活力核心"
 ```
 
-在日文/繁中/英文下会失效。两个方案：
+在日文/繁中/英文下会失效。已确认商店/遗物/角色都能从组件或内存拿到 ID，所以：
 
 - **优先**：C# `ShopRow` 增加 `MasterId`，用 ID 查 `RELIC_SCORE_BY_MID` / `RELIC_TAGS_BY_MID`；
-- 兜底：为商店遗物做 per-language alias 表（不推荐，200+ 条）。
+- 角色、遗物、商店商品都不做 per-language 名字表；
+- 只有确实读不到 ID 的旧组件，才保留少量名字兜底。
 
-需要确认 `TuneUpStoreCardComponent` / `MazeShop` 能否读到 `IconRelicArgs.AssetId` 或 item master ID。
+实现时优先验证 `TuneUpStoreCardComponent` / `MazeShop` 的 `IconRelicArgs.AssetId` 或 item master ID，能拿到就直接按 ID 评分/打标签。
 
 ### 7.2 遗物点击
 
@@ -414,6 +455,8 @@ English -> en
 
 `auto` 放最前；保存到 `config.json` 的 `textProfile`。
 
+如果后续支持其他开发者自定义语言，配置器应改为**扫描 `textmap/*.json` 动态生成下拉项**，而不是写死 `official-cn/jp/fan-cn/zh-tw/en`。本轮至少把 `zh-tw` / `en` 加进去，并保留 `custom`。
+
 `TextMap` 的日志要打印：
 
 ```text
@@ -490,7 +533,7 @@ textmap: profile=auto use=official-cn,zh-tw,jp,en,fan-cn,custom
    - 跑动作回归。
 
 5. **Phase 4：非 UI 依赖**
-   - 商店商品 ID；
+   - `ShopRow.MasterId` + 按 ID 评分/标签；
    - 遗物 path-first；
    - `90_tick` / `80_helper` 文案；
    - `rules.txt` 去重。
@@ -502,15 +545,43 @@ textmap: profile=auto use=official-cn,zh-tw,jp,en,fan-cn,custom
 
 ---
 
-## 11. 待确认问题
+## 11. 已确认 / 待确认
 
-1. 游戏是否官方支持繁體中文/English？还是只有第三方补丁？这决定抓取来源和术语。
-2. 繁中客户端和简中客户端是同一套 UI 路径吗？大概率是，但仍需 capture 验证。
-3. 英文 UI 是否全大写/有单复数变化？需要实际样本。
-4. 商店商品能否从组件读到 `MasterId`？如果不能，需要 fallback alias 表。
-5. 路线标签在繁中/英文客户端是否仍是 `BATTLE/REST/...` 英文枚举？如果是本地化文字，需要额外的 route 映射，不能只靠 textmap。
-6. `auto` 合并多语言时，是否有 exact 冲突（例如英文 `Rest` 和日文 `Rest`）？需要冲突日志。
-7. 是否要把 `textmap` 覆盖检查做成配置器可见功能，还是仅本地调试。
+**已确认：**
+
+1. Steam 官方支持简体中文、繁體中文、English；日文需要 DMM 版。
+2. 路线标签理论上仍是 `BATTLE/REST/EVENT/HELP` 英文枚举，用 `passthrough` 保持原样。
+3. 商店、遗物、角色都能从组件/内存拿到 ID，不需要名字映射。
+
+**仍需实际抓取验证：**
+
+1. 繁中/英文客户端是否与简中同一套 UI 路径（大概率是）。
+2. 英文 UI 的全大写/单复数/动态文本样本。
+3. 英文/繁中下路线标签是否真的没有被本地化；如果被本地化，需要额外 route 映射。
+4. `auto` 合并多语言时是否有 exact 冲突（例如英文 `Rest` 和日文 `Rest`）；需要冲突日志。
+5. `textmap` 覆盖检查是否做成配置器可见功能，还是仅本地调试。
+
+---
+
+## 11.1 实现状态（2026-12-12）
+
+已落地：
+
+- `TextMap` 引擎：`ignoreCase` / `normalizeWidth` / `normalizeWhitespace` / `passthrough`；
+- 路线卡 path 保护（`MazeRouteSelection` 下的 `BATTLE/REST/...` 不翻译）；
+- `textmap_unmapped.txt`：记录所有没命中 exact/replace 的 UI 文本；
+- `zh-tw.json`、`en.json` 初版；`jp.json` 补结算/主线/编成常见缺口；
+- 配置器新增「繁體中文」「English」；
+- 遗物点击改为 path-first；生命核心按 `mid=4002` 识别；
+- 迷宫内商店新增 `shop_relics_dump()`，按图标 AssetId 反查 `mid`。
+
+仍需：
+
+- 用 Steam 繁中/英文、DMM 日文逐界面抓样本，补齐 `textmap_unmapped.txt`；
+- `ShopScreen`（调装商店）的 `MasterId`；
+- `90_tick` / `80_helper` 剩余文案；
+- 三语言实际动作回归；
+- 发布包/README/Release notes 更新。
 
 ---
 

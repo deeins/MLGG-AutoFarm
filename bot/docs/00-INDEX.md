@@ -74,6 +74,7 @@
 | `85-TRAINING-PIPELINE.md` | 训练/实验流程：指标、ABAB、序贯判决、任务卡、夜间护栏 |
 | `86-HELPER-SELECTION-REQUIREMENTS.md` | 外援选择判据：触发分级、池选择、净收益替换、保护规则、A/B 验收 |
 | `88-MULTI-INSTANCE.md` | 多游戏实例、单 UI 设计：Variant / Instance / tab、免安装目录发现、状态隔离 |
+| `89-I18N-PLAN.md` | 多语言 UI 适配：繁體中文 / English / 日本語，textmap 引擎、路线保护、覆盖测试 |
 | `90-EXTENDING.md` | 扩展指南：加商品、加界面、加原语、加脚本 |
 
 ---

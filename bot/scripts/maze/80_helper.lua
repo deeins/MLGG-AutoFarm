@@ -489,24 +489,30 @@ local function choose_pool(slots)
     for i, b in ipairs(slots) do
         local label = slot_text(b)
         local val = nil
+        local guessed_pos = false
         if is_attr then
             for _, a in ipairs(order) do
                 if label:lower():find(a:lower(), 1, true) then val = a; break end
             end
-            if not val then val = order[i] end
+            if not val then val = order[i]; guessed_pos = true end
         else
             for _, t in ipairs(order) do
                 local k = t == "Physical" and "物理" or (t == "EN" and "EN" or "敏捷")
                 if label:lower():find(t:lower(), 1, true) or label:find(k, 1, true) then val = t; break end
             end
-            if not val then val = order[i] end
+            if not val then val = order[i]; guessed_pos = true end
         end
         local sc, cnt = pool_score(is_attr and "attr" or "type", val)
         if is_attr then sc = sc + (ATTR_BONUS[val] or 0) end
-        tr("外援：池候选 %s %s 分=%.1f 数量=%d", is_attr and "属性" or "类型", tostring(val), sc, cnt)
+        -- 按钮上的「选择できるキャラが 居ません / 無可選 角色」是占位文字，
+        -- 不代表池是空的（必须点进去才会异步加载候选），不能据此跳过。
+        -- 按钮文字读不到属性时只能按位置猜，日志要标明，避免把猜测当成事实。
+        tr("外援：池候选 %s %s 分=%.1f 数量=%d%s",
+            is_attr and "属性" or "类型", tostring(val), sc, cnt,
+            guessed_pos and "（按钮文字不可用，按位置猜测）" or "")
         if not best_sc or sc > best_sc then best, best_sc, best_label = b, sc, val end
     end
-    return best, best_label, best_sc
+    return best, best_label, best_sc, is_attr
 end
 
 -- ---------- 外援判据（最小版，2026-12-06） ----------
@@ -979,27 +985,19 @@ local function place_support(mid, target_pos, char_id)
         end
     end
 
-    -- 同一角色（MasterId）可以有多个不同实例/稀有度。只有“mid + 稀有度 + 等级”
-    -- 都相同才视为同一张支援卡；否则允许把另一个副本编入（替换/补位）。
-    local same_version_support = nil
+    -- 同一角色可以有多个副本；用“已编入队伍的支援卡索引”来区分：
+    -- S.party_support_uid[slot] 记录了编入时点的卡片 index（support:card:<idx>:<mid>）。
+    -- 面板里同一 master 有多张卡时，排除已编入的那张，剩下的就是新副本。
+    local used_support_cards = {}
     for _, s in ipairs(slots) do
-        if s.exists and s.supporter and mid and s.mid == mid then
-            local r_readable = (cand_rarity ~= "" and tostring(s.rarity) ~= "")
-            local l_readable = (cand_level > 0 and (tonumber(s.level) or 0) > 0)
-            local r_same = r_readable and tostring(s.rarity) == tostring(cand_rarity)
-            local l_same = l_readable and tonumber(s.level) == tonumber(cand_level)
-            if r_same and l_same then
-                same_version_support = s
-                break
+        if s.exists and s.supporter and (s.mid or 0) > 0 then
+            local uid = S.party_support_uid and S.party_support_uid[s.pos]
+            local idx = uid and tonumber(tostring(uid):match("^support:card:(%d+):"))
+            if idx then
+                used_support_cards[s.mid] = used_support_cards[s.mid] or {}
+                used_support_cards[s.mid][idx] = true
             end
         end
-    end
-    if same_version_support then
-        tr("外援：同角色同版本(mid=%s %s lv=%s)已在支援位 %s，放弃本次编入",
-            tostring(mid), tostring(cand_rarity), tostring(cand_level),
-            tostring(same_version_support.pos))
-        S.helper_skipped = true
-        return false, "same character version already in party"
     end
 
     -- 支援卡在 Organization 里是 supporter=True 的独立卡片。
@@ -1007,31 +1005,76 @@ local function place_support(mid, target_pos, char_id)
     local support_idx = available_support_card_index(mid, avail_txt)
     local support_idx_real = false
     local support_card_matches = 0
+    local found_list = {}
     if formation_support_cards then
         local okc, ctxt = pcall(formation_support_cards)
         if okc then
-            local found, count = nil, 0
             for idx, mm in tostring(ctxt):gmatch("(%d+):(%d+)") do
-                if tonumber(mm) == mid then found = tonumber(idx); count = count + 1 end
+                if tonumber(mm) == mid then found_list[#found_list + 1] = tonumber(idx) end
             end
-            support_card_matches = count
-            if found and count == 1 then
-                support_idx = found
+            support_card_matches = #found_list
+            if support_card_matches == 1 then
+                support_idx = found_list[1]
                 support_idx_real = true
-                tr("外援：界面支援卡 master=%s -> index=%s", tostring(mid), tostring(found))
+                tr("外援：界面支援卡 master=%s -> index=%s", tostring(mid), tostring(found_list[1]))
             end
         end
     end
-    if detail_idx then
+
+    local used_cards = used_support_cards[mid] or {}
+    if support_card_matches > 1 then
+        local idx_list = {}
+        for _, idx in ipairs(found_list) do idx_list[#idx_list + 1] = tostring(idx) end
+        local used_list = {}
+        for idx in pairs(used_cards) do used_list[#used_list + 1] = tostring(idx) end
+        tr("外援：同 master 支援卡 %d 张 index=%s，已编入 index=%s",
+            #found_list, table.concat(idx_list, ","), table.concat(used_list, ","))
+        local remain = {}
+        for _, idx in ipairs(found_list) do
+            if not used_cards[idx] then remain[#remain + 1] = idx end
+        end
+        if #remain == 1 then
+            support_idx = remain[1]
+            support_idx_real = true
+            support_card_matches = 0
+            tr("外援：排除已编入的卡后，使用 index=%s", tostring(remain[1]))
+        elseif #remain > 1 then
+            -- 剩余多张：用明细按稀有度/等级再筛一次
+            local detail_remain = {}
+            for _, d in ipairs(support_detail) do
+                if d.mid == mid and not used_cards[d.index]
+                    and (cand_rarity == "" or tostring(d.rarity) == tostring(cand_rarity))
+                    and (cand_level <= 0 or (tonumber(d.level) or 0) == tonumber(cand_level)) then
+                    detail_remain[#detail_remain + 1] = d.index
+                end
+            end
+            if #detail_remain == 1 then
+                support_idx = detail_remain[1]
+                support_idx_real = true
+                support_card_matches = 0
+                tr("外援：同 master 支援卡明细匹配 -> index=%s", tostring(detail_remain[1]))
+            else
+                tr("外援：同 master 支援卡 %d 张（已编入 %d 张），仍无法唯一定位，放弃本次支援",
+                    #found_list, #found_list - #remain)
+                return false, "ambiguous support card"
+            end
+        else
+            tr("外援：同 master 支援卡全部已编入（%d 张），放弃本次支援", #found_list)
+            S.helper_skipped = true
+            return false, "all support cards already in party"
+        end
+    elseif support_card_matches == 1 and used_cards[support_idx] then
+        tr("外援：该支援卡已编入队伍（index=%s），放弃重复编入", tostring(support_idx))
+        S.helper_skipped = true
+        return false, "support card already in party"
+    end
+
+    if detail_idx and not used_cards[detail_idx] then
         support_idx = detail_idx
         support_idx_real = true
         support_card_matches = 0
         tr("外援：支援卡映射 mid=%s rarity=%s lv=%s -> index=%s",
             tostring(mid), tostring(cand_rarity), tostring(cand_level), tostring(detail_idx))
-    end
-    if support_card_matches > 1 then
-        tr("外援：同 master 支援卡 %d 张，无法唯一定位，放弃本次支援", support_card_matches)
-        return false, "ambiguous support card"
     end
     -- formation_selection 会遍历卡片；这次编入只读一次，后面复用。
     local sel_txt = nil
@@ -1200,18 +1243,31 @@ local function place_support(mid, target_pos, char_id)
                 elseif formation_support_cards then
                     local okc, ctxt = pcall(formation_support_cards)
                     if okc then
-                        local found, count = nil, 0
+                        local flist = {}
                         for ci, mm in tostring(ctxt):gmatch("(%d+):(%d+)") do
-                            if tonumber(mm) == mid then found = tonumber(ci); count = count + 1 end
+                            if tonumber(mm) == mid then flist[#flist + 1] = tonumber(ci) end
                         end
-                        if found and count == 1 then
-                            if idx and found ~= idx then
-                                tr("外援：选槽后支援卡索引 %s -> %s（面板重排）", tostring(idx), tostring(found))
+                        local count = #flist
+                        if count == 1 then
+                            if idx and flist[1] ~= idx then
+                                tr("外援：选槽后支援卡索引 %s -> %s（面板重排）", tostring(idx), tostring(flist[1]))
                             end
-                            idx = found
+                            idx = flist[1]
                         elseif count > 1 then
-                            tr("外援：选槽后同 master 支援卡 %d 张，无法唯一定位，放弃本次编入", count)
-                            return false, "ambiguous support card after slot select"
+                            local rem = {}
+                            for _, ci in ipairs(flist) do
+                                if not used_cards[ci] then rem[#rem + 1] = ci end
+                            end
+                            if #rem == 1 then
+                                tr("外援：选槽后同 master 支援卡 %d 张，排除已编入的，使用 index=%s",
+                                    count, tostring(rem[1]))
+                                idx = rem[1]
+                            elseif support_idx_real and idx then
+                                tr("外援：选槽后同 master 支援卡 %d 张仍无法唯一定位，沿用选槽前 index=%s",
+                                    count, tostring(idx))
+                            else
+                                return false, "ambiguous support card after slot select"
+                            end
                         end
                     end
                 end
@@ -1333,7 +1389,7 @@ local function place_support(mid, target_pos, char_id)
         tostring(target_pos), tostring(actual_pos), tostring(used), tostring(r))
 end
 
-local function handle_helper_decision()
+local function handle_helper_decision(pool_is_attr, pool_val)
     if helper_stage == "hold" then return end
     block_rules(true)
     handling = "外援选择"
@@ -1354,12 +1410,36 @@ local function handle_helper_decision()
 
     -- 外援判据：按 helper_dump 的 MasterId/分数决策，再真实点卡/编入
     local dump_cands = helper_dump_cands()
+    -- 如果点击的属性/类型池与候选属性不一致（例如选了「無可選」的空池，
+    -- 游戏仍打开完整列表），优先过滤到池对应的属性/类型，避免选到池外角色。
+    if pool_val and pool_val ~= "" and #dump_cands > 0 then
+        local matched, attrs = {}, {}
+        for _, cc in ipairs(dump_cands) do
+            local v = pool_is_attr and cc.attr or cc.ctype
+            attrs[#attrs + 1] = tostring((v ~= nil and v ~= "") and v or "?")
+            if v == nil or v == "" or v == pool_val then matched[#matched + 1] = cc end
+        end
+        local uniq = {}
+        for _, v in ipairs(attrs) do uniq[v] = true end
+        local uniq_list = {}
+        for v in pairs(uniq) do uniq_list[#uniq_list + 1] = v end
+        tr("外援：候选属性/类型=%s（选择时猜测池=%s）",
+            table.concat(uniq_list, ","), tostring(pool_val))
+        if #matched == 0 then
+            tr("外援：池=%s 没有属性/类型匹配的候选（候选=%s），按完整列表选择",
+                tostring(pool_val), table.concat(attrs, ","))
+        elseif #matched < #dump_cands then
+            tr("外援：池=%s 过滤候选 %d -> %d（候选=%s）",
+                tostring(pool_val), #dump_cands, #matched, table.concat(attrs, ","))
+            dump_cands = matched
+        end
+    end
     -- 决策界面没有 Organization，读不到队伍槽位（旧代码在这里白跑
     -- party_dump + formation_dump 两次全量扫描）。真正槽位在编队界面由 place_support 读。
     local party_slots = {}
     for ci, cc in ipairs(dump_cands) do
-        tr("外援候选 #%d mid=%s name=%s lv=%s power=%s rarity=%s role=%s pos=%s card=%s score=%.1f",
-            ci, tostring(cc.mid), tostring(cc.name), tostring(cc.level), tostring(cc.power),
+        tr("外援候选 #%d mid=%s name=%s attr=%s lv=%s power=%s rarity=%s role=%s pos=%s card=%s score=%.1f",
+            ci, tostring(cc.mid), tostring(cc.name), tostring(cc.attr), tostring(cc.level), tostring(cc.power),
             tostring(cc.rarity), tostring(cc.role), tostring(cc.pos), tostring(cc.card),
             helper_score(cc))
     end
@@ -1795,7 +1875,7 @@ local function handle_helper()
     end
     local priority = MAZE.helper_type_priority or TYPE_ORDER
     local order, seen = {}, {}
-    local chosen, chosen_val, chosen_sc = choose_pool(slots)
+    local chosen, chosen_val, chosen_sc, chosen_is_attr = choose_pool(slots)
     if chosen then
         order[#order + 1] = { b = chosen, label = tostring(chosen_val), score = chosen_sc }
         seen[chosen.path] = true
@@ -1825,7 +1905,11 @@ local function handle_helper()
         if hit then
             tr("外援：进入角色选择")
             if capture then pcall(capture, "外援_角色选择_进入") end
-            handle_helper_decision()
+            local pool_is_attr, pool_val = nil, nil
+            if chosen and ent.b.path == chosen.path then
+                pool_is_attr, pool_val = chosen_is_attr, chosen_val
+            end
+            handle_helper_decision(pool_is_attr, pool_val)
             return
         end
         tr("外援：%s 槽没有进入角色选择", tostring(ent.label))

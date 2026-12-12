@@ -185,6 +185,7 @@ function Test-SourcePath {
     if ($r -match '^bot\\tools\\python(\\|$)') { return $false }   # 随包 Python（脚本生成，约 13.5MB）
     if ($r -match '^bot\\data\\scoring\\\.backup(\\|$)') { return $false }  # 评分表自动备份
     if ($r -match '^ui\\QtConfigurator\\build[^\\]*\\') { return $false }   # 目录，不能误伤 build.bat
+    if ($r -match '^ui\\QtConfigurator\\ui\\QtConfigurator\\build[^\\]*\\') { return $false }
     if ($r -match '^dist(\\|$)' -or $r -match '^third_party\\bepinex(\\|$)') { return $false }
     if ($r -eq '_dsh_list.txt') { return $false }
     if ($r -match '^bot\\dist(\\|$)') {

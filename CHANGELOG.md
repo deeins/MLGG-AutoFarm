@@ -139,6 +139,15 @@
   现在在 C# `Runner` 里持久化"本次运行已预取"（`club_prefetched` /
   `mark_club_prefetched`），跨 Lua 重载保留，只有重新点「开始」（armed 上升沿）
   才清空。`club_preflight` / `club_prefetch_needed` / `maze_tick` 都会先检查这个标记。
+- 外援池选择：池按钮上的「無可選 角色 / 选择できるキャラが 居ません」是占位
+  文字，不代表池为空，必须点进去才会异步加载候选。之前误把它当空池跳过，已恢复。
+  按钮文字读不到属性时 `choose_pool` 只能按位置猜测，日志会标「按位置猜测」；
+  `handle_helper_decision` 会打印候选的实际 `attr`/`ctype`，与猜测不一致时记录，
+  避免再把猜测当成事实。
+- 外援同 master 多张卡：`formation_support_cards_detail` 只能按稀有度/等级区分；
+  同一角色两张卡稀有度和等级都相同时仍会判歧义。现在用
+  `S.party_support_uid[slot] = support:card:<idx>:<mid>` 记录已编入的卡索引，
+  面板里排除这张卡，剩下的就是新副本；选槽后同样按这个索引排除/回退。
 - 外援同角色多副本：`132301` 是 MasterId，同一角色可以有多个实例/稀有度。
   旧逻辑只按 mid/char_id 判重，会把不同副本当成同一张。现在新增
   `formation_support_cards_detail`（C#）输出每张支援卡的 index/mid/rarity/level/power，

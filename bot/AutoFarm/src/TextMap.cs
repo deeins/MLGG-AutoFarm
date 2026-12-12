@@ -21,16 +21,20 @@ namespace MLGG.AutoFarm
     // 目录：<插件目录>\textmap\*.json
     // 结构：
     // {
-    //   "id": "jp",
-    //   "name": "日文原版",
-    //   "priority": 10,
-    //   "anchors": ["クエスト開始"],          // 预留：版本识别锚点，目前不参与匹配
-    //   "exact":   { "クエスト開始": "开始关卡" },   // 整串完全匹配
-    //   "replace": [ { "from": "敗北", "to": "战斗失败" } ] // 子串替换
+    //   "id": "en",
+    //   "name": "English",
+    //   "priority": 40,
+    //   "anchors": ["Quest Start"],           // 仅诊断/覆盖检查，不参与匹配
+    //   "ignoreCase": true,                   // 英文查表/替换忽略大小写
+    //   "normalizeWidth": true,               // 全角字母数字转半角
+    //   "normalizeWhitespace": true,          // 连续空白归一
+    //   "passthrough": ["HP", "EX"],          // 原样返回，不参与翻译
+    //   "exact":   { "Quest Start": "开始关卡" },
+    //   "replace": [ { "from": "Challenge Count", "to": "挑战次数" } ]
     // }
     //
-    // auto 模式会合并所有表（custom 永远最后应用），所以一般不用切换；
-    // 配置器里可以强制选某一套，方便排查冲突。
+    // auto 模式会合并所有表；custom 也参与。路线卡（BATTLE/REST/...）
+    // 按 path 保护，不会被英文表翻成中文。
     // ------------------------------------------------------------------
     public class TextMapReplace
     {
@@ -44,6 +48,10 @@ namespace MLGG.AutoFarm
         public string name { get; set; } = "";
         public int priority { get; set; }
         public List<string> anchors { get; set; } = new List<string>();
+        public bool ignoreCase { get; set; }
+        public bool normalizeWidth { get; set; }
+        public bool normalizeWhitespace { get; set; }
+        public List<string> passthrough { get; set; } = new List<string>();
         public Dictionary<string, string> exact { get; set; } = new Dictionary<string, string>();
         public List<TextMapReplace> replace { get; set; } = new List<TextMapReplace>();
     }
@@ -57,17 +65,30 @@ namespace MLGG.AutoFarm
             AllowTrailingCommas = true,
         };
 
-        static readonly string[] DefeatKeys = { "战斗失败", "敗北", "击败", "战败", "全灭", "全滅" };
+        static readonly string[] DefeatKeys = { "战斗失败", "战斗败北", "戰敗", "戰鬥失敗", "敗北", "击败", "战败", "全灭", "全滅" };
 
         static string _dir;
         static string _wanted = "auto";
         static string _resolved = "";
+        static bool _ignoreCase;
+        static bool _normalizeWidth;
+        static bool _normalizeWhitespace;
         static readonly List<TextMapFile> _profiles = new List<TextMapFile>();
         static Dictionary<string, string> _exact = new Dictionary<string, string>(StringComparer.Ordinal);
+        static Dictionary<string, string> _exactLower = new Dictionary<string, string>(StringComparer.Ordinal);
         static List<TextMapReplace> _replace = new List<TextMapReplace>();
+        static readonly HashSet<string> _passthrough = new HashSet<string>(StringComparer.Ordinal);
         static readonly Dictionary<string, string> _cache = new Dictionary<string, string>(StringComparer.Ordinal);
         // 还没被映射掉的日文文本：写 textmap_miss.txt，方便补表
         static readonly Dictionary<string, string> _miss = new Dictionary<string, string>(StringComparer.Ordinal);
+        // 所有没命中 exact、replace 的 UI 文本：写 textmap_unmapped.txt，给繁中/英文补表用
+        static readonly Dictionary<string, string> _unmapped = new Dictionary<string, string>(StringComparer.Ordinal);
+        // 路线卡是英文枚举，不能被英文表翻成中文；按 path 保护
+        static readonly HashSet<string> _routeTokens = new HashSet<string>(StringComparer.Ordinal)
+        {
+            "BATTLE", "BOSS_BATTLE", "ELITE_BATTLE", "RISKY_BATTLE",
+            "REST", "SHOP", "EVENT", "HELP", "BOSS"
+        };
         static DateTime _filesStamp = DateTime.MinValue;
         static int _fileCount = -1;
         static DateTime _nextCheck = DateTime.MinValue;
@@ -171,10 +192,20 @@ namespace MLGG.AutoFarm
 
             var exact = new Dictionary<string, string>(StringComparer.Ordinal);
             var rep = new Dictionary<string, string>(StringComparer.Ordinal);
+            var passthrough = new HashSet<string>(StringComparer.Ordinal);
             var ids = new List<string>();
+            bool ignoreCase = false, normalizeWidth = false, normalizeWhitespace = false;
             foreach (var p in use)
             {
                 ids.Add(p.id);
+                ignoreCase |= p.ignoreCase;
+                normalizeWidth |= p.normalizeWidth;
+                normalizeWhitespace |= p.normalizeWhitespace;
+                if (p.passthrough != null)
+                {
+                    foreach (var s in p.passthrough)
+                        if (!string.IsNullOrEmpty(s)) passthrough.Add(s.Trim());
+                }
                 if (p.exact != null)
                 {
                     foreach (var kv in p.exact)
@@ -193,6 +224,19 @@ namespace MLGG.AutoFarm
                 }
             }
 
+            var exactLower = new Dictionary<string, string>(StringComparer.Ordinal);
+            if (ignoreCase)
+            {
+                foreach (var kv in exact)
+                {
+                    var k = kv.Key.ToLowerInvariant();
+                    if (!exactLower.ContainsKey(k)) exactLower[k] = kv.Value;
+                }
+                var lowered = new HashSet<string>(StringComparer.Ordinal);
+                foreach (var s in passthrough) lowered.Add(s.ToLowerInvariant());
+                foreach (var s in lowered) passthrough.Add(s);
+            }
+
             var repList = new List<TextMapReplace>();
             foreach (var kv in rep)
                 if (kv.Key != kv.Value) repList.Add(new TextMapReplace { from = kv.Key, to = kv.Value });
@@ -204,10 +248,17 @@ namespace MLGG.AutoFarm
             });
 
             _exact = exact;
+            _exactLower = exactLower;
             _replace = repList;
+            _ignoreCase = ignoreCase;
+            _normalizeWidth = normalizeWidth;
+            _normalizeWhitespace = normalizeWhitespace;
+            _passthrough.Clear();
+            foreach (var s in passthrough) _passthrough.Add(s);
             _resolved = string.Join(",", ids.ToArray());
             _cache.Clear();
             _miss.Clear();
+            _unmapped.Clear();
             // 记录实际文件的修改时间/数量，Tick 用 != 比较，避免时钟粒度导致漏掉
             _filesStamp = DateTime.MinValue;
             _fileCount = -1;
@@ -229,7 +280,73 @@ namespace MLGG.AutoFarm
                 + " exact=" + _exact.Count + " replace=" + _replace.Count);
         }
 
-        // 把当前版本的一串文字归一成官方中文；path 只用于未命中日志
+        static bool IsRouteToken(string s)
+        {
+            return s != null && _routeTokens.Contains(s.Trim().ToUpperInvariant());
+        }
+
+        static bool IsPassthrough(string s)
+        {
+            if (string.IsNullOrEmpty(s)) return false;
+            if (_passthrough.Contains(s)) return true;
+            if (_ignoreCase && _passthrough.Contains(s.ToLowerInvariant())) return true;
+            return false;
+        }
+
+        static string CollapseWhitespace(string s)
+        {
+            if (string.IsNullOrEmpty(s)) return s ?? "";
+            var sb = new StringBuilder(s.Length);
+            bool inWs = false;
+            foreach (var c in s)
+            {
+                if (char.IsWhiteSpace(c))
+                {
+                    inWs = true;
+                    continue;
+                }
+                if (inWs && sb.Length > 0) sb.Append(' ');
+                inWs = false;
+                sb.Append(c);
+            }
+            return sb.ToString().Trim();
+        }
+
+        static string NormalizeWidth(string s)
+        {
+            if (string.IsNullOrEmpty(s)) return s ?? "";
+            var a = s.ToCharArray();
+            for (int i = 0; i < a.Length; i++)
+            {
+                var c = a[i];
+                if (c == '\u3000') a[i] = ' ';
+                else if (c >= '\uFF01' && c <= '\uFF5E') a[i] = (char)(c - 0xFEE0);
+            }
+            return new string(a);
+        }
+
+        static string ReplaceCaseAware(string input, string from, string to)
+        {
+            if (string.IsNullOrEmpty(input) || string.IsNullOrEmpty(from)) return input;
+            if (!_ignoreCase) return input.Replace(from, to);
+
+            int idx = 0;
+            StringBuilder sb = null;
+            while (true)
+            {
+                int hit = input.IndexOf(from, idx, StringComparison.OrdinalIgnoreCase);
+                if (hit < 0) break;
+                if (sb == null) sb = new StringBuilder(input.Length + to.Length);
+                sb.Append(input, idx, hit - idx);
+                sb.Append(to);
+                idx = hit + from.Length;
+            }
+            if (sb == null) return input;
+            sb.Append(input, idx, input.Length - idx);
+            return sb.ToString();
+        }
+
+        // 把当前版本的一串文字归一成官方中文；path 只用于未命中日志/路线保护
         public static string Canon(string raw, string path = null)
         {
             if (string.IsNullOrEmpty(raw)) return raw ?? "";
@@ -240,24 +357,64 @@ namespace MLGG.AutoFarm
             }
 
             var t = raw.Trim();
-            if (_exact.Count > 0 && _exact.TryGetValue(t, out var hit))
+
+            // 路线卡是英文枚举：即使英文表开了 ignoreCase，也不能把 REST 翻成休息
+            if (path != null
+                && path.IndexOf("MazeRouteSelection", StringComparison.Ordinal) >= 0
+                && IsRouteToken(t))
             {
-                t = hit ?? "";
+                _cache[raw] = t;
+                return t;
             }
-            else if (_replace.Count > 0)
+
+            if (IsPassthrough(t))
+            {
+                _cache[raw] = t;
+                if (path != null) NoteMiss(raw, path, t);
+                return t;
+            }
+
+            string lookup = t;
+            if (_normalizeWhitespace) lookup = CollapseWhitespace(lookup);
+            if (_normalizeWidth) lookup = NormalizeWidth(lookup);
+
+            string hit;
+            if (_exact.TryGetValue(t, out hit) || (_exact.TryGetValue(lookup, out hit)))
+            {
+                _cache[raw] = hit ?? "";
+                if (path != null) NoteMiss(raw, path, hit ?? "");
+                return hit ?? "";
+            }
+            if (_ignoreCase
+                && (_exactLower.TryGetValue(t.ToLowerInvariant(), out hit)
+                    || _exactLower.TryGetValue(lookup.ToLowerInvariant(), out hit)))
+            {
+                _cache[raw] = hit ?? "";
+                if (path != null) NoteMiss(raw, path, hit ?? "");
+                return hit ?? "";
+            }
+
+            var work = lookup;
+            bool changed = false;
+            if (_replace.Count > 0)
             {
                 for (int i = 0; i < _replace.Count; i++)
                 {
                     var r = _replace[i];
-                    if (t.IndexOf(r.from, StringComparison.Ordinal) >= 0)
-                        t = t.Replace(r.from, r.to);
+                    if (work.IndexOf(r.from, _ignoreCase ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal) >= 0)
+                    {
+                        work = ReplaceCaseAware(work, r.from, r.to);
+                        changed = true;
+                    }
                 }
             }
 
+            // 没有任何映射时返回原文，避免把未覆盖的文本改坏
+            var result = changed ? work : t;
             if (_cache.Count > 8192) _cache.Clear();
-            _cache[raw] = t;
-            if (path != null) NoteMiss(raw, path, t);
-            return t;
+            _cache[raw] = result;
+            if (path != null) NoteMiss(raw, path, result);
+            return result;
         }
 
         public static bool IsDefeat(string text)
@@ -270,30 +427,60 @@ namespace MLGG.AutoFarm
             return false;
         }
 
+        static bool LooksLikeText(string s)
+        {
+            if (string.IsNullOrEmpty(s)) return false;
+            foreach (var c in s)
+            {
+                if (char.IsLetter(c)) return true;
+                if (c >= '\u4e00' && c <= '\u9fff') return true;
+            }
+            return false;
+        }
+
         static void NoteMiss(string raw, string path, string canon)
         {
-            if (_miss.Count >= 300) return;
-            if (string.IsNullOrEmpty(raw) || raw.Length > 80) return;   // 长描述/剧情不补，噪声太大
-            if (!HasKana(canon)) return;
-            if (_miss.ContainsKey(raw)) return;
-            _miss[raw] = path ?? "";
+            if (string.IsNullOrEmpty(raw) || raw.Length > 120) return;
+            if (_miss.Count < 300 && HasKana(canon) && !_miss.ContainsKey(raw))
+                _miss[raw] = path ?? "";
+            if (_unmapped.Count < 500
+                && LooksLikeText(raw)
+                && !IsPassthrough(raw)
+                && string.Equals(canon, raw.Trim(), StringComparison.Ordinal)
+                && !_unmapped.ContainsKey(raw))
+                _unmapped[raw] = path ?? "";
         }
 
         public static int MissCount => _miss.Count;
+        public static int UnmappedCount => _unmapped.Count;
 
         public static void FlushMiss()
         {
-            if (_miss.Count == 0 || string.IsNullOrEmpty(_dir)) return;
+            if (string.IsNullOrEmpty(_dir)) return;
             try
             {
-                var sb = new StringBuilder();
-                sb.AppendLine("# 这些文本归一化后仍含日文假名，说明当前 textmap 没覆盖。");
-                sb.AppendLine("# 照着下面 raw 补到 textmap\\custom.json 的 exact/replace 里即可（热加载）。");
-                sb.AppendLine("# raw text | ui path");
-                foreach (var kv in _miss)
-                    sb.AppendLine(kv.Key + " | " + kv.Value);
-                File.WriteAllText(Path.Combine(_dir, "textmap_miss.txt"), sb.ToString(), new UTF8Encoding(false));
-                _miss.Clear();
+                if (_miss.Count > 0)
+                {
+                    var sb = new StringBuilder();
+                    sb.AppendLine("# 这些文本归一化后仍含日文假名，说明当前 textmap 没覆盖。");
+                    sb.AppendLine("# 照着下面 raw 补到 textmap\\custom.json 的 exact/replace 里即可（热加载）。");
+                    sb.AppendLine("# raw text | ui path");
+                    foreach (var kv in _miss)
+                        sb.AppendLine(kv.Key + " | " + kv.Value);
+                    File.WriteAllText(Path.Combine(_dir, "textmap_miss.txt"), sb.ToString(), new UTF8Encoding(false));
+                    _miss.Clear();
+                }
+                if (_unmapped.Count > 0)
+                {
+                    var sb = new StringBuilder();
+                    sb.AppendLine("# 没命中 exact/replace 的 UI 文本（按当前 profile 汇总，最多 500 条）。");
+                    sb.AppendLine("# 给繁中/英文补表用；不要把角色/遗物 MasterData 名字直接塞进来。");
+                    sb.AppendLine("# raw text | ui path");
+                    foreach (var kv in _unmapped)
+                        sb.AppendLine(kv.Key + " | " + kv.Value);
+                    File.WriteAllText(Path.Combine(_dir, "textmap_unmapped.txt"), sb.ToString(), new UTF8Encoding(false));
+                    _unmapped.Clear();
+                }
             }
             catch (Exception) { }
         }

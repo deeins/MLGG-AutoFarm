@@ -1,7 +1,7 @@
 -- ============================================================
 -- 自动生成：请勿直接编辑这个文件（dist/logic.lua）
 -- 源文件：bot/scripts/  合成顺序：build_order.txt
--- 生成时间：2026-12-12 02:49:25
+-- 生成时间：2026-12-12 03:58:21
 -- ============================================================
 
 -- ===== shared/00_boot.lua =====
@@ -574,6 +574,92 @@ local VARIANT = {
     mining = "Activity",
 }
 
+-- 调装商店商品名：配置里是官方简体中文，游戏内可能按语言/汉化显示
+-- Phys. Type ... / Artifact - ... / 繁體裝備名。这里只做商店行名的别名，
+-- 不影响角色/遗物 MasterData。
+local SHOP_ALIASES = {
+    -- 物理型装备
+    ["Phys.TypeJetEngine"] = "物理型装备：喷气发动机",
+    ["Phys.TypeBattery"] = "物理型专用电池",
+    ["Phys.TypeActuator"] = "物理型装备驱动器",
+    ["Phys.TypeSensor"] = "物理型装备传感器",
+    -- EN 型装备
+    ["ENTypeJetEngine"] = "EN型装备：喷气发动机",
+    ["ENTypeBattery"] = "EN型专用电池",
+    ["ENTypeActuator"] = "EN型装备驱动器",
+    ["ENTypeSensor"] = "EN型装备传感器",
+    -- 敏捷型装备
+    ["AgileTypeJetEngine"] = "敏捷型装备：喷气发动机",
+    ["AgileTypeBattery"] = "敏捷型专用电池",
+    ["AgileTypeActuator"] = "敏捷型装备：驱动器",
+    ["AgileTypeSensor"] = "敏捷型装备传感器",
+    -- 繁體商品名（有些客户端 MasterData 仍显示繁中）
+    ["物理型装备:噴氣發動機"] = "物理型装备：喷气发动机",
+    ["物理型專用電池"] = "物理型专用电池",
+    ["物理型装备:驅動器"] = "物理型装备驱动器",
+    ["物理型装备:傳感器"] = "物理型装备传感器",
+    ["EN型装备:噴氣發動機"] = "EN型装备：喷气发动机",
+    ["EN型專用電池"] = "EN型专用电池",
+    ["EN型装备:驅動器"] = "EN型装备驱动器",
+    ["EN型装备:傳感器"] = "EN型装备传感器",
+    ["敏捷型装备:噴氣發動機"] = "敏捷型装备：喷气发动机",
+    ["敏捷型專用電池"] = "敏捷型专用电池",
+    ["敏捷型装备:驅動器"] = "敏捷型装备：驱动器",
+    ["敏捷型装备:傳感器"] = "敏捷型装备传感器",
+    -- 圣遗物
+    ["Artifact-HP"] = "圣遗物【HP】",
+    ["Artifact-ATK"] = "圣遗物【攻击力】",
+    ["Artifact-DEF"] = "圣遗物【防御力】",
+    ["Artifact-AS"] = "圣遗物【行动速度】",
+    ["Artifact-CRT"] = "圣遗物【暴击率】",
+    -- 每日技能报告
+    ["AggressiveSkillReportI"] = "勇猛技能报告I",
+    ["CuteSkillReportI"] = "可爱技能报告I",
+    ["SmartSkillReportI"] = "聪慧技能报告Ⅰ",
+    ["ShySkillReportI"] = "害羞技能报告I",
+    ["ComicalSkillReportI"] = "逗趣技能报告I",
+    ["CleverSkillReportI"] = "机敏技能报告Ⅰ",
+    ["AggressiveSkillReportII"] = "勇猛技能报告II",
+    ["CuteSkillReportII"] = "可爱技能报告II",
+    ["SmartSkillReportII"] = "聪慧技能报告Ⅱ",
+    ["ShySkillReportII"] = "害羞技能报告II",
+    ["ComicalSkillReportII"] = "逗趣技能报告II",
+    ["CleverSkillReportII"] = "机敏技能报告Ⅱ",
+    ["UpdateDisk"] = "更新盘",
+    ["UpdateUnit"] = "更新单元",
+    -- 采掘效率（英文/繁中客户端）
+    ["MiningEfficiency(Cash)"] = "采掘效率 (资金)",
+    ["MiningEfficiency(Funds)"] = "采掘效率 (资金)",
+    ["MiningEfficiency(TechReport)"] = "采掘效率 (技术报告)",
+    ["MiningEfficiency(TrainingReport)"] = "采掘效率 (训练报告)",
+}
+
+local function canon_shop_name(name)
+    local n = norm(name)
+    local alias = SHOP_ALIASES[n]
+    if alias then return norm(alias) end
+    -- 商店 MasterData 偶尔仍是繁體：先做最小的术语转换，再走别名/包含匹配
+    n = n:gsub("報告", "报告")
+        :gsub("聖遺物", "圣遗物")
+        :gsub("攻擊", "攻击")
+        :gsub("防禦", "防御")
+        :gsub("行動速度", "行动速度")
+        :gsub("暴擊率", "暴击率")
+        :gsub("可愛", "可爱")
+        :gsub("聰慧", "聪慧")
+        :gsub("機敏", "机敏")
+        :gsub("專用", "专用")
+        :gsub("裝備", "装备")
+        :gsub("傳感器", "传感器")
+        :gsub("驅動器", "驱动器")
+        :gsub("電池", "电池")
+        :gsub("噴氣", "喷气")
+        :gsub("發動機", "发动机")
+    alias = SHOP_ALIASES[n]
+    if alias then return norm(alias) end
+    return n
+end
+
 
 -- 读余额：直接定位 OreAmount/AmountText（0 也要能读出来）
 local function ore_now()
@@ -592,14 +678,14 @@ local function daily_available()
     return -1, -1
 end
 local function row_by_name(rows, name)
-    local target = norm(name)
+    local target = canon_shop_name(name)
     for _, r in ipairs(rows) do
-        if norm(r.name) == target then return r end
+        if canon_shop_name(r.name) == target then return r end
     end
     -- 宽松匹配：包含关系（去掉括号内容再比）
     local bare = target:gsub("%(.-%)", "")
     for _, r in ipairs(rows) do
-        local rn = norm(r.name)
+        local rn = canon_shop_name(r.name)
         if rn ~= "" and (rn:find(bare, 1, true) or bare:find(rn, 1, true)) then return r end
     end
     return nil
@@ -3346,7 +3432,8 @@ local RELIC_FLOOR = { heal_low_hp = 60, revive_normal = 80, revive_hard = 110 }
 local function score_relic(card, context)
     context = context or "relic"
     local tags = relic_tags(card)
-    local is_life_core = tostring(card.name or ""):find("生命核心", 1, true) ~= nil
+    local is_life_core = (tonumber(card.mid) == 4002)
+        or tostring(card.name or ""):find("生命核心", 1, true) ~= nil
     -- 生命核心的“完全恢复”只在局内商店商品上生效；
     -- 遗物三选一里的同名遗物没有回满能力，满血/残血都没有这个价值，直接按最低档。
     if is_life_core and context ~= "shop" then
@@ -3506,6 +3593,7 @@ local function read_relic_cards()
     if relic_cards_dump then
         local ok, txt = pcall(relic_cards_dump)
         if ok and type(txt) == "string" then
+            local sawMid = false
             local okParse, errParse = pcall(function()
                 local dumped = {}
                 for line in txt:gmatch("[^\r\n]+") do
@@ -3513,11 +3601,23 @@ local function read_relic_cards()
                     if #f >= 3 then
                         local path = f[6] or ""
                         local opt = tonumber(f[1])
+                        local mid = tonumber(f[2]) or 0
+                        -- 兜底：AssetId 里常带遗物数字 ID（relic_1001 / 1001_R…）。
+                        -- 只有能查到评分/标签表时才采用，避免误用资源序号。
+                        if mid == 0 then
+                            local asset = tostring(f[3] or "")
+                            local n = tonumber(asset:match("(%d+)"))
+                            if n and ((RELIC_SCORE_BY_MID and RELIC_SCORE_BY_MID[n])
+                                or (RELIC_TAGS_BY_MID and RELIC_TAGS_BY_MID[n])) then
+                                mid = n
+                            end
+                        end
+                        if mid > 0 then sawMid = true end
                         local slot = (path ~= "" and slot_of(path)) or (opt and opt + 1) or nil
                         if slot then
                             dumped[slot] = {
                                 slot = slot,
-                                mid = tonumber(f[2]) or 0,
+                                mid = mid,
                                 name = strip_tags(f[4] or ""),
                                 detail = strip_tags(f[5] or ""),
                                 btn = path ~= "" and path or nil,
@@ -3536,6 +3636,8 @@ local function read_relic_cards()
             end)
             if not okParse then
                 logf("relic_cards_dump 解析失败，退回文本扫描: %s", tostring(errParse))
+            elseif not sawMid then
+                logf("relic_cards_dump 没有拿到 mid: %s", txt)
             end
         end
     end
@@ -3797,10 +3899,19 @@ local function handle_relic()
         relic_try = relic_try + 1
         relic_used[pick.slot] = true
         tr("选遗物 #%d「%s」（分 %.0f）", pick.slot, tostring(pick.name), score)
-        click_label(pick.name)
+        -- 多语言下名字不可靠：优先走组件路径，失败再按名字兜底
+        if pick.btn then
+            click(pick.btn)
+        else
+            click_label(pick.name)
+        end
         wait(1.0)
         if screen() == "选遗物" then
-            click(pick.btn)
+            if pick.btn then
+                click_label(pick.name)
+            else
+                click(pick.btn)
+            end
             wait(0.8)
         end
         if screen() ~= "选遗物" then
@@ -4252,6 +4363,21 @@ local function read_shop_relics()
             items[slot].can = b.enabled
         end
     end
+
+    -- 多语言下商品名不可靠：按图标 AssetId 反查 mid，评分/标签优先用 ID
+    if shop_relics_dump then
+        local ok, txt = pcall(shop_relics_dump)
+        if ok and type(txt) == "string" then
+            for line in txt:gmatch("[^\r\n]+") do
+                local slotS, midS = line:match("^(%d+)\t(%d+)")
+                local slot, mid = tonumber(slotS), tonumber(midS)
+                if slot and mid and mid > 0 and items[slot] then
+                    items[slot].mid = mid
+                end
+            end
+        end
+    end
+
     local list = {}
     for _, e in pairs(items) do
         if e.name and e.btn then list[#list + 1] = e end
@@ -4306,7 +4432,7 @@ local function handle_maze_shop()
         local best, bestScore = nil, -1
         for _, e in ipairs(list) do
             if e.price and e.price <= ore and e.price <= budget then
-                local sc = score_relic({ name = e.name, detail = e.detail }, "shop")
+                local sc = score_relic({ name = e.name, detail = e.detail, mid = e.mid }, "shop")
                 -- 残血时治疗类加权
                 if avg_hp() >= 0 and avg_hp() < 55 then
                     local t = tostring(e.name or "") .. " " .. tostring(e.detail or "")
@@ -4925,24 +5051,30 @@ local function choose_pool(slots)
     for i, b in ipairs(slots) do
         local label = slot_text(b)
         local val = nil
+        local guessed_pos = false
         if is_attr then
             for _, a in ipairs(order) do
                 if label:lower():find(a:lower(), 1, true) then val = a; break end
             end
-            if not val then val = order[i] end
+            if not val then val = order[i]; guessed_pos = true end
         else
             for _, t in ipairs(order) do
                 local k = t == "Physical" and "物理" or (t == "EN" and "EN" or "敏捷")
                 if label:lower():find(t:lower(), 1, true) or label:find(k, 1, true) then val = t; break end
             end
-            if not val then val = order[i] end
+            if not val then val = order[i]; guessed_pos = true end
         end
         local sc, cnt = pool_score(is_attr and "attr" or "type", val)
         if is_attr then sc = sc + (ATTR_BONUS[val] or 0) end
-        tr("外援：池候选 %s %s 分=%.1f 数量=%d", is_attr and "属性" or "类型", tostring(val), sc, cnt)
+        -- 按钮上的「选择できるキャラが 居ません / 無可選 角色」是占位文字，
+        -- 不代表池是空的（必须点进去才会异步加载候选），不能据此跳过。
+        -- 按钮文字读不到属性时只能按位置猜，日志要标明，避免把猜测当成事实。
+        tr("外援：池候选 %s %s 分=%.1f 数量=%d%s",
+            is_attr and "属性" or "类型", tostring(val), sc, cnt,
+            guessed_pos and "（按钮文字不可用，按位置猜测）" or "")
         if not best_sc or sc > best_sc then best, best_sc, best_label = b, sc, val end
     end
-    return best, best_label, best_sc
+    return best, best_label, best_sc, is_attr
 end
 
 -- ---------- 外援判据（最小版，2026-12-06） ----------
@@ -5415,27 +5547,19 @@ local function place_support(mid, target_pos, char_id)
         end
     end
 
-    -- 同一角色（MasterId）可以有多个不同实例/稀有度。只有“mid + 稀有度 + 等级”
-    -- 都相同才视为同一张支援卡；否则允许把另一个副本编入（替换/补位）。
-    local same_version_support = nil
+    -- 同一角色可以有多个副本；用“已编入队伍的支援卡索引”来区分：
+    -- S.party_support_uid[slot] 记录了编入时点的卡片 index（support:card:<idx>:<mid>）。
+    -- 面板里同一 master 有多张卡时，排除已编入的那张，剩下的就是新副本。
+    local used_support_cards = {}
     for _, s in ipairs(slots) do
-        if s.exists and s.supporter and mid and s.mid == mid then
-            local r_readable = (cand_rarity ~= "" and tostring(s.rarity) ~= "")
-            local l_readable = (cand_level > 0 and (tonumber(s.level) or 0) > 0)
-            local r_same = r_readable and tostring(s.rarity) == tostring(cand_rarity)
-            local l_same = l_readable and tonumber(s.level) == tonumber(cand_level)
-            if r_same and l_same then
-                same_version_support = s
-                break
+        if s.exists and s.supporter and (s.mid or 0) > 0 then
+            local uid = S.party_support_uid and S.party_support_uid[s.pos]
+            local idx = uid and tonumber(tostring(uid):match("^support:card:(%d+):"))
+            if idx then
+                used_support_cards[s.mid] = used_support_cards[s.mid] or {}
+                used_support_cards[s.mid][idx] = true
             end
         end
-    end
-    if same_version_support then
-        tr("外援：同角色同版本(mid=%s %s lv=%s)已在支援位 %s，放弃本次编入",
-            tostring(mid), tostring(cand_rarity), tostring(cand_level),
-            tostring(same_version_support.pos))
-        S.helper_skipped = true
-        return false, "same character version already in party"
     end
 
     -- 支援卡在 Organization 里是 supporter=True 的独立卡片。
@@ -5443,31 +5567,76 @@ local function place_support(mid, target_pos, char_id)
     local support_idx = available_support_card_index(mid, avail_txt)
     local support_idx_real = false
     local support_card_matches = 0
+    local found_list = {}
     if formation_support_cards then
         local okc, ctxt = pcall(formation_support_cards)
         if okc then
-            local found, count = nil, 0
             for idx, mm in tostring(ctxt):gmatch("(%d+):(%d+)") do
-                if tonumber(mm) == mid then found = tonumber(idx); count = count + 1 end
+                if tonumber(mm) == mid then found_list[#found_list + 1] = tonumber(idx) end
             end
-            support_card_matches = count
-            if found and count == 1 then
-                support_idx = found
+            support_card_matches = #found_list
+            if support_card_matches == 1 then
+                support_idx = found_list[1]
                 support_idx_real = true
-                tr("外援：界面支援卡 master=%s -> index=%s", tostring(mid), tostring(found))
+                tr("外援：界面支援卡 master=%s -> index=%s", tostring(mid), tostring(found_list[1]))
             end
         end
     end
-    if detail_idx then
+
+    local used_cards = used_support_cards[mid] or {}
+    if support_card_matches > 1 then
+        local idx_list = {}
+        for _, idx in ipairs(found_list) do idx_list[#idx_list + 1] = tostring(idx) end
+        local used_list = {}
+        for idx in pairs(used_cards) do used_list[#used_list + 1] = tostring(idx) end
+        tr("外援：同 master 支援卡 %d 张 index=%s，已编入 index=%s",
+            #found_list, table.concat(idx_list, ","), table.concat(used_list, ","))
+        local remain = {}
+        for _, idx in ipairs(found_list) do
+            if not used_cards[idx] then remain[#remain + 1] = idx end
+        end
+        if #remain == 1 then
+            support_idx = remain[1]
+            support_idx_real = true
+            support_card_matches = 0
+            tr("外援：排除已编入的卡后，使用 index=%s", tostring(remain[1]))
+        elseif #remain > 1 then
+            -- 剩余多张：用明细按稀有度/等级再筛一次
+            local detail_remain = {}
+            for _, d in ipairs(support_detail) do
+                if d.mid == mid and not used_cards[d.index]
+                    and (cand_rarity == "" or tostring(d.rarity) == tostring(cand_rarity))
+                    and (cand_level <= 0 or (tonumber(d.level) or 0) == tonumber(cand_level)) then
+                    detail_remain[#detail_remain + 1] = d.index
+                end
+            end
+            if #detail_remain == 1 then
+                support_idx = detail_remain[1]
+                support_idx_real = true
+                support_card_matches = 0
+                tr("外援：同 master 支援卡明细匹配 -> index=%s", tostring(detail_remain[1]))
+            else
+                tr("外援：同 master 支援卡 %d 张（已编入 %d 张），仍无法唯一定位，放弃本次支援",
+                    #found_list, #found_list - #remain)
+                return false, "ambiguous support card"
+            end
+        else
+            tr("外援：同 master 支援卡全部已编入（%d 张），放弃本次支援", #found_list)
+            S.helper_skipped = true
+            return false, "all support cards already in party"
+        end
+    elseif support_card_matches == 1 and used_cards[support_idx] then
+        tr("外援：该支援卡已编入队伍（index=%s），放弃重复编入", tostring(support_idx))
+        S.helper_skipped = true
+        return false, "support card already in party"
+    end
+
+    if detail_idx and not used_cards[detail_idx] then
         support_idx = detail_idx
         support_idx_real = true
         support_card_matches = 0
         tr("外援：支援卡映射 mid=%s rarity=%s lv=%s -> index=%s",
             tostring(mid), tostring(cand_rarity), tostring(cand_level), tostring(detail_idx))
-    end
-    if support_card_matches > 1 then
-        tr("外援：同 master 支援卡 %d 张，无法唯一定位，放弃本次支援", support_card_matches)
-        return false, "ambiguous support card"
     end
     -- formation_selection 会遍历卡片；这次编入只读一次，后面复用。
     local sel_txt = nil
@@ -5636,18 +5805,31 @@ local function place_support(mid, target_pos, char_id)
                 elseif formation_support_cards then
                     local okc, ctxt = pcall(formation_support_cards)
                     if okc then
-                        local found, count = nil, 0
+                        local flist = {}
                         for ci, mm in tostring(ctxt):gmatch("(%d+):(%d+)") do
-                            if tonumber(mm) == mid then found = tonumber(ci); count = count + 1 end
+                            if tonumber(mm) == mid then flist[#flist + 1] = tonumber(ci) end
                         end
-                        if found and count == 1 then
-                            if idx and found ~= idx then
-                                tr("外援：选槽后支援卡索引 %s -> %s（面板重排）", tostring(idx), tostring(found))
+                        local count = #flist
+                        if count == 1 then
+                            if idx and flist[1] ~= idx then
+                                tr("外援：选槽后支援卡索引 %s -> %s（面板重排）", tostring(idx), tostring(flist[1]))
                             end
-                            idx = found
+                            idx = flist[1]
                         elseif count > 1 then
-                            tr("外援：选槽后同 master 支援卡 %d 张，无法唯一定位，放弃本次编入", count)
-                            return false, "ambiguous support card after slot select"
+                            local rem = {}
+                            for _, ci in ipairs(flist) do
+                                if not used_cards[ci] then rem[#rem + 1] = ci end
+                            end
+                            if #rem == 1 then
+                                tr("外援：选槽后同 master 支援卡 %d 张，排除已编入的，使用 index=%s",
+                                    count, tostring(rem[1]))
+                                idx = rem[1]
+                            elseif support_idx_real and idx then
+                                tr("外援：选槽后同 master 支援卡 %d 张仍无法唯一定位，沿用选槽前 index=%s",
+                                    count, tostring(idx))
+                            else
+                                return false, "ambiguous support card after slot select"
+                            end
                         end
                     end
                 end
@@ -5769,7 +5951,7 @@ local function place_support(mid, target_pos, char_id)
         tostring(target_pos), tostring(actual_pos), tostring(used), tostring(r))
 end
 
-local function handle_helper_decision()
+local function handle_helper_decision(pool_is_attr, pool_val)
     if helper_stage == "hold" then return end
     block_rules(true)
     handling = "外援选择"
@@ -5790,12 +5972,36 @@ local function handle_helper_decision()
 
     -- 外援判据：按 helper_dump 的 MasterId/分数决策，再真实点卡/编入
     local dump_cands = helper_dump_cands()
+    -- 如果点击的属性/类型池与候选属性不一致（例如选了「無可選」的空池，
+    -- 游戏仍打开完整列表），优先过滤到池对应的属性/类型，避免选到池外角色。
+    if pool_val and pool_val ~= "" and #dump_cands > 0 then
+        local matched, attrs = {}, {}
+        for _, cc in ipairs(dump_cands) do
+            local v = pool_is_attr and cc.attr or cc.ctype
+            attrs[#attrs + 1] = tostring((v ~= nil and v ~= "") and v or "?")
+            if v == nil or v == "" or v == pool_val then matched[#matched + 1] = cc end
+        end
+        local uniq = {}
+        for _, v in ipairs(attrs) do uniq[v] = true end
+        local uniq_list = {}
+        for v in pairs(uniq) do uniq_list[#uniq_list + 1] = v end
+        tr("外援：候选属性/类型=%s（选择时猜测池=%s）",
+            table.concat(uniq_list, ","), tostring(pool_val))
+        if #matched == 0 then
+            tr("外援：池=%s 没有属性/类型匹配的候选（候选=%s），按完整列表选择",
+                tostring(pool_val), table.concat(attrs, ","))
+        elseif #matched < #dump_cands then
+            tr("外援：池=%s 过滤候选 %d -> %d（候选=%s）",
+                tostring(pool_val), #dump_cands, #matched, table.concat(attrs, ","))
+            dump_cands = matched
+        end
+    end
     -- 决策界面没有 Organization，读不到队伍槽位（旧代码在这里白跑
     -- party_dump + formation_dump 两次全量扫描）。真正槽位在编队界面由 place_support 读。
     local party_slots = {}
     for ci, cc in ipairs(dump_cands) do
-        tr("外援候选 #%d mid=%s name=%s lv=%s power=%s rarity=%s role=%s pos=%s card=%s score=%.1f",
-            ci, tostring(cc.mid), tostring(cc.name), tostring(cc.level), tostring(cc.power),
+        tr("外援候选 #%d mid=%s name=%s attr=%s lv=%s power=%s rarity=%s role=%s pos=%s card=%s score=%.1f",
+            ci, tostring(cc.mid), tostring(cc.name), tostring(cc.attr), tostring(cc.level), tostring(cc.power),
             tostring(cc.rarity), tostring(cc.role), tostring(cc.pos), tostring(cc.card),
             helper_score(cc))
     end
@@ -6231,7 +6437,7 @@ local function handle_helper()
     end
     local priority = MAZE.helper_type_priority or TYPE_ORDER
     local order, seen = {}, {}
-    local chosen, chosen_val, chosen_sc = choose_pool(slots)
+    local chosen, chosen_val, chosen_sc, chosen_is_attr = choose_pool(slots)
     if chosen then
         order[#order + 1] = { b = chosen, label = tostring(chosen_val), score = chosen_sc }
         seen[chosen.path] = true
@@ -6261,7 +6467,11 @@ local function handle_helper()
         if hit then
             tr("外援：进入角色选择")
             if capture then pcall(capture, "外援_角色选择_进入") end
-            handle_helper_decision()
+            local pool_is_attr, pool_val = nil, nil
+            if chosen and ent.b.path == chosen.path then
+                pool_is_attr, pool_val = chosen_is_attr, chosen_val
+            end
+            handle_helper_decision(pool_is_attr, pool_val)
             return
         end
         tr("外援：%s 槽没有进入角色选择", tostring(ent.label))
@@ -6461,6 +6671,9 @@ local function retreat_run(alive, s)
     tr("撤退：在路线选择点击「中断探索」")
 
     local INTERRUPT_BTN = "Root Lifetime Scope/Layout Manager/Foreground Canvas/SafeArea/GameUi/Maze/Header/CancelButtonContainer/Button Variant Cancel"
+    -- 点 Suspend/中断 后，确认框的「结束探索 / End Dive」按钮路径。
+    -- 不按文字找：英文是 End Dive，繁中/日文也可能不同。
+    local INTERRUPT_OK = "Root Lifetime Scope/Layout Manager/Overlay Canvas/SafeArea/GameUi/TextModalWindow/TextModalFrame Variant/Frame/UnderCenter/Buttons/Ok Button Variant"
 
     local function click_interrupt_text()
         -- 路线选择的「中断探索」按钮（从 capture_路线选择 确认的精确路径）
@@ -6495,10 +6708,17 @@ local function retreat_run(alive, s)
     end
 
     local function click_confirm_text()
+        -- 最稳：确认框的 Ok Button 路径，端上文字随语言变也不影响
+        if ui_has_path(INTERRUPT_OK) then
+            tr("撤退：点击确认（Ok Button 路径）")
+            click(INTERRUPT_OK)
+            return true
+        end
         for _, t in ipairs(text_items and text_items() or {}) do
             local lab = strip_tags(t.text or "")
             if lab == "确定" or lab == "はい" or lab == "OK"
-                or lab:find("结束探索", 1, true) then
+                or lab:find("结束探索", 1, true)
+                or lab:find("End Dive", 1, true) then
                 local p = t.path or ""
                 local bp = p:match("^(.*)/[^/]+$") or ""
                 if bp ~= "" then

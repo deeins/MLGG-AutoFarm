@@ -39,6 +39,21 @@ local function read_shop_relics()
             items[slot].can = b.enabled
         end
     end
+
+    -- 多语言下商品名不可靠：按图标 AssetId 反查 mid，评分/标签优先用 ID
+    if shop_relics_dump then
+        local ok, txt = pcall(shop_relics_dump)
+        if ok and type(txt) == "string" then
+            for line in txt:gmatch("[^\r\n]+") do
+                local slotS, midS = line:match("^(%d+)\t(%d+)")
+                local slot, mid = tonumber(slotS), tonumber(midS)
+                if slot and mid and mid > 0 and items[slot] then
+                    items[slot].mid = mid
+                end
+            end
+        end
+    end
+
     local list = {}
     for _, e in pairs(items) do
         if e.name and e.btn then list[#list + 1] = e end
@@ -93,7 +108,7 @@ local function handle_maze_shop()
         local best, bestScore = nil, -1
         for _, e in ipairs(list) do
             if e.price and e.price <= ore and e.price <= budget then
-                local sc = score_relic({ name = e.name, detail = e.detail }, "shop")
+                local sc = score_relic({ name = e.name, detail = e.detail, mid = e.mid }, "shop")
                 -- 残血时治疗类加权
                 if avg_hp() >= 0 and avg_hp() < 55 then
                     local t = tostring(e.name or "") .. " " .. tostring(e.detail or "")

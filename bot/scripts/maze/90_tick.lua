@@ -25,6 +25,9 @@ local function retreat_run(alive, s)
     tr("撤退：在路线选择点击「中断探索」")
 
     local INTERRUPT_BTN = "Root Lifetime Scope/Layout Manager/Foreground Canvas/SafeArea/GameUi/Maze/Header/CancelButtonContainer/Button Variant Cancel"
+    -- 点 Suspend/中断 后，确认框的「结束探索 / End Dive」按钮路径。
+    -- 不按文字找：英文是 End Dive，繁中/日文也可能不同。
+    local INTERRUPT_OK = "Root Lifetime Scope/Layout Manager/Overlay Canvas/SafeArea/GameUi/TextModalWindow/TextModalFrame Variant/Frame/UnderCenter/Buttons/Ok Button Variant"
 
     local function click_interrupt_text()
         -- 路线选择的「中断探索」按钮（从 capture_路线选择 确认的精确路径）
@@ -59,10 +62,17 @@ local function retreat_run(alive, s)
     end
 
     local function click_confirm_text()
+        -- 最稳：确认框的 Ok Button 路径，端上文字随语言变也不影响
+        if ui_has_path(INTERRUPT_OK) then
+            tr("撤退：点击确认（Ok Button 路径）")
+            click(INTERRUPT_OK)
+            return true
+        end
         for _, t in ipairs(text_items and text_items() or {}) do
             local lab = strip_tags(t.text or "")
             if lab == "确定" or lab == "はい" or lab == "OK"
-                or lab:find("结束探索", 1, true) then
+                or lab:find("结束探索", 1, true)
+                or lab:find("End Dive", 1, true) then
                 local p = t.path or ""
                 local bp = p:match("^(.*)/[^/]+$") or ""
                 if bp ~= "" then

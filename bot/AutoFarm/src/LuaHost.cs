@@ -306,6 +306,7 @@ namespace MLGG.AutoFarm
             s.Globals["formation_support_cards_detail"] = (Func<string>)(() => FormationAssist.FormationSupportCardsDetail());
             s.Globals["available_dump"] = (Func<string>)(() => FormationAssist.DumpAvailableCharacters());
             s.Globals["relic_cards_dump"] = (Func<string>)(() => _r.RelicCardsDump());
+            s.Globals["shop_relics_dump"] = (Func<string>)(() => _r.ShopRelicsDump());
             s.Globals["area_step"] = (Func<int, string>)((dir) => FormationAssist.AreaStep(dir));
             s.Globals["auto_pause"] = (Action<string>)((reason) =>
             {

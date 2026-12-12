@@ -464,7 +464,8 @@ void MainWindow::buildUi()
     // 状态文字占据剩余宽度（窗口变窄时按实际宽度省略）
     bl->addWidget(m_lbScreen, 1);
 
-    // 文本适配表：官方中文 / 日文原版 / 第三方汉化。auto 会同时套用所有表。
+    // 文本适配表：官方中文 / 繁體中文 / English / 日文原版 / 第三方汉化。
+    // auto 会同时套用所有表。
     auto *textLb = new QLabel(QStringLiteral("文本"), bottom);
     textLb->setObjectName("BottomLabel");
     bl->addWidget(textLb);
@@ -476,6 +477,8 @@ void MainWindow::buildUi()
         "如果两个版本混着装、出现误匹配，再强制选一套。"));
     cmbText->addItem(QStringLiteral("自动（推荐）"), QStringLiteral("auto"));
     cmbText->addItem(QStringLiteral("官方中文"), QStringLiteral("official-cn"));
+    cmbText->addItem(QStringLiteral("繁體中文"), QStringLiteral("zh-tw"));
+    cmbText->addItem(QStringLiteral("English"), QStringLiteral("en"));
     cmbText->addItem(QStringLiteral("日文原版"), QStringLiteral("jp"));
     cmbText->addItem(QStringLiteral("其它汉化"), QStringLiteral("fan-cn"));
     cmbText->addItem(QStringLiteral("自定义"), QStringLiteral("custom"));

@@ -686,7 +686,7 @@ namespace MLGG.AutoFarm
                 sb.AppendLine("items=" + _snap.Items.Count);
                 sb.AppendLine("texts=" + _texts.Count);
                 sb.AppendLine("rules=" + _rules.Count);
-                sb.AppendLine("textmap=" + TextMap.ActiveProfile + " [" + TextMap.Resolved + "] miss=" + TextMap.MissCount);
+                sb.AppendLine("textmap=" + TextMap.ActiveProfile + " [" + TextMap.Resolved + "] miss=" + TextMap.MissCount + " unmapped=" + TextMap.UnmappedCount);
                 sb.AppendLine("actions=" + _actionCount);
                 sb.AppendLine("lastAction=" + _lastAction);
                 sb.AppendLine("lastLatency=" + _lastLatency.ToString("F2", System.Globalization.CultureInfo.InvariantCulture) + "s");
@@ -926,7 +926,8 @@ namespace MLGG.AutoFarm
         bool _areaVerified;
 
         static readonly System.Text.RegularExpressions.Regex AreaRe =
-            new System.Text.RegularExpressions.Regex(@"区域\s*(\d+)");
+            new System.Text.RegularExpressions.Regex(@"(?:区域|區域|エリア|Area)\s*(\d+)",
+                System.Text.RegularExpressions.RegexOptions.IgnoreCase);
 
         internal int CurrentArea()
         {
@@ -1096,6 +1097,165 @@ namespace MLGG.AutoFarm
             {
                 var db = Assets.Api.MemoryDB.MemoryDB.Instance;
                 var byAsset = new Dictionary<string, long>(StringComparer.Ordinal);
+                var byName = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
+                var validIds = new HashSet<long>();
+                void AddNameValue(object obj, long id)
+                {
+                    if (obj == null) return;
+                    try
+                    {
+                        if (obj is string s)
+                        {
+                            if (!string.IsNullOrEmpty(s)) byName[s.Trim()] = id;
+                            return;
+                        }
+                        var vp = obj.GetType().GetProperty("Value");
+                        if (vp != null)
+                        {
+                            var v = vp.GetValue(obj) as string;
+                            if (!string.IsNullOrEmpty(v)) byName[v.Trim()] = id;
+                        }
+                    }
+                    catch (Exception) { }
+                }
+                void AddNames(object namesObj, long id)
+                {
+                    if (namesObj == null) return;
+                    try
+                    {
+                        // Il2Cpp 字典通常不实现 System.Collections.IDictionary；
+                        // 优先走 Values.GetEnumerator()，再退回 GetEnumerator()。
+                        var valuesProp = namesObj.GetType().GetProperty("Values");
+                        var values = valuesProp != null ? valuesProp.GetValue(namesObj) : null;
+                        var enumObj = values != null
+                            ? values.GetType().GetMethod("GetEnumerator")?.Invoke(values, null)
+                            : namesObj.GetType().GetMethod("GetEnumerator")?.Invoke(namesObj, null);
+                        var en = enumObj as System.Collections.IEnumerator;
+                        if (en != null)
+                        {
+                            while (en.MoveNext()) AddNameValue(en.Current, id);
+                            return;
+                        }
+                        if (namesObj is System.Collections.IEnumerable seq)
+                        {
+                            foreach (var item in seq) AddNameValue(item, id);
+                            return;
+                        }
+                        // 最后直接按稀有度索引
+                        var itemProp = namesObj.GetType().GetProperty("Item");
+                        if (itemProp != null)
+                        {
+                            foreach (Assets.Api.Client.RelicRarities r in Enum.GetValues(typeof(Assets.Api.Client.RelicRarities)))
+                            {
+                                try
+                                {
+                                    var v = itemProp.GetValue(namesObj, new object[] { r }) as string;
+                                    if (!string.IsNullOrEmpty(v)) byName[v.Trim()] = id;
+                                }
+                                catch (Exception) { }
+                            }
+                        }
+                    }
+                    catch (Exception) { }
+                }
+                if (db != null && db.MazeRelicsMaster != null)
+                {
+                    var items = db.MazeRelicsMaster.Items;
+                    for (int i = 0; i < items.Count; i++)
+                    {
+                        var m = items[i];
+                        if (m == null) continue;
+                        try
+                        {
+                            validIds.Add(m.Id);
+                            var ids = m.AssetIds;
+                            if (ids != null)
+                            {
+                                foreach (Assets.Api.Client.RelicRarities r in Enum.GetValues(typeof(Assets.Api.Client.RelicRarities)))
+                                {
+                                    if (!ids.ContainsKey(r)) continue;
+                                    var a = ids[r];
+                                    if (!string.IsNullOrEmpty(a)) byAsset[a] = m.Id;
+                                }
+                            }
+                            // 资源键在部分语言/版本下会变；用 MasterData 的 Names 字典兜底。
+                            var np = m.GetType().GetProperty("Names");
+                            var namesObj = np != null ? np.GetValue(m) : null;
+                            AddNames(namesObj, m.Id);
+                        }
+                        catch (Exception) { }
+                    }
+                }
+
+                var cards = UnityEngine.Object.FindObjectsOfType<Assets.GameUi.Maze.RelicSelection.Card.RelicCardComponent>();
+                if (cards == null) return "";
+                var list = new List<Assets.GameUi.Maze.RelicSelection.Card.RelicCardComponent>();
+                foreach (var c in cards) if (c != null) list.Add(c);
+                list.Sort((a, b) => string.CompareOrdinal(UiScan.PathOf(a.transform), UiScan.PathOf(b.transform)));
+                AutoFarmPlugin.Log2?.LogInfo("relic dump: names=" + byName.Count + " assets=" + byAsset.Count + " cards=" + list.Count);
+
+                foreach (var c in list)
+                {
+                    long mid = 0;
+                    string asset = "";
+                    try
+                    {
+                        var icon = c.icon;
+                        if (icon != null && icon.iconArgs != null && icon.iconArgs.MainArgs != null
+                            && icon.iconArgs.MainArgs.RelicArgs != null)
+                            asset = icon.iconArgs.MainArgs.RelicArgs.AssetId ?? "";
+                    }
+                    catch (Exception) { }
+                    if (!string.IsNullOrEmpty(asset)) byAsset.TryGetValue(asset, out mid);
+                    // 兜底：有些版本的 AssetId 是 relic_1001 / 1001_R 这类带数字的 key
+                    if (mid == 0 && !string.IsNullOrEmpty(asset))
+                    {
+                        var mm = System.Text.RegularExpressions.Regex.Match(asset, @"(\d{3,})");
+                        if (mm.Success && long.TryParse(mm.Groups[1].Value, out var num) && validIds.Contains(num))
+                            mid = num;
+                    }
+                    // 再兜底：RelicCardComponent.icon.Id 有时就是 masterId
+                    if (mid == 0)
+                    {
+                        try
+                        {
+                            var icon = c.icon;
+                            if (icon != null && validIds.Contains(icon.Id)) mid = icon.Id;
+                        }
+                        catch (Exception) { }
+                    }
+
+                    string name = "";
+                    string detail = "";
+                    try { if (c.headText != null) name = c.headText.text ?? ""; } catch (Exception) { }
+                    try { if (c.detailText != null) detail = c.detailText.text ?? ""; } catch (Exception) { }
+                    name = (name ?? "").Replace("\t", " ").Replace("\n", " ").Replace("\r", " ").Trim();
+                    detail = (detail ?? "").Replace("\t", " ").Replace("\n", " ").Replace("\r", " ").Trim();
+
+                    // 最后兜底：按 MasterData 名字反查（英文/繁中/日文都可命中）
+                    if (mid == 0 && name.Length > 0) byName.TryGetValue(name, out mid);
+
+                    sb.Append(c.OptionId).Append('\t')
+                      .Append(mid).Append('\t')
+                      .Append(asset).Append('\t')
+                      .Append(name).Append('\t')
+                      .Append(detail).Append('\t')
+                      .Append(UiScan.PathOf(c.transform)).Append('\n');
+                }
+            }
+            catch (Exception e) { sb.AppendLine("error: " + e.Message); }
+            return sb.ToString();
+        }
+
+        // 迷宫内商店：按遗物图标 AssetId 反查 MazeRelicMaster.Id。
+        // UI 名字会随语言/汉化变，Lua 侧用 slot -> mid 查评分/标签。
+        internal string ShopRelicsDump()
+        {
+            var sb = new StringBuilder();
+            try
+            {
+                var db = Assets.Api.MemoryDB.MemoryDB.Instance;
+                var byAsset = new Dictionary<string, long>(StringComparer.Ordinal);
                 var validIds = new HashSet<long>();
                 if (db != null && db.MazeRelicsMaster != null)
                 {
@@ -1120,64 +1280,45 @@ namespace MLGG.AutoFarm
                     }
                 }
 
-                var cards = UnityEngine.Object.FindObjectsOfType<Assets.GameUi.Maze.RelicSelection.Card.RelicCardComponent>();
-                if (cards == null) return "";
-                var list = new List<Assets.GameUi.Maze.RelicSelection.Card.RelicCardComponent>();
-                foreach (var c in cards) if (c != null) list.Add(c);
-                list.Sort((a, b) => string.CompareOrdinal(UiScan.PathOf(a.transform), UiScan.PathOf(b.transform)));
-
-                foreach (var c in list)
+                var icons = UnityEngine.Object.FindObjectsOfType<Assets.GameUi.Icon.IconBase>();
+                if (icons == null) return "";
+                foreach (var icon in icons)
                 {
+                    if (icon == null) continue;
+                    string path = UiScan.PathOf(icon.transform);
+                    if (!path.Contains("GameUi/Maze/MazeShop") || !path.Contains("RelicContainer")) continue;
+                    var slotMatch = System.Text.RegularExpressions.Regex.Match(path, @"/ScrollView Variant/Content/(\d+)/");
+                    if (!slotMatch.Success) continue;
+                    int slot = int.Parse(slotMatch.Groups[1].Value);
+
                     long mid = 0;
                     string asset = "";
                     try
                     {
-                        var icon = c.icon;
-                        if (icon != null && icon.iconArgs != null && icon.iconArgs.MainArgs != null
+                        if (icon.iconArgs != null && icon.iconArgs.MainArgs != null
                             && icon.iconArgs.MainArgs.RelicArgs != null)
                             asset = icon.iconArgs.MainArgs.RelicArgs.AssetId ?? "";
                     }
                     catch (Exception) { }
                     if (!string.IsNullOrEmpty(asset)) byAsset.TryGetValue(asset, out mid);
-                    // 兜底：有些版本的 AssetId 是 relic_1001 / 1001_R 这类带数字的 key
                     if (mid == 0 && !string.IsNullOrEmpty(asset))
                     {
                         var mm = System.Text.RegularExpressions.Regex.Match(asset, @"(\d{3,})\s*$");
                         if (mm.Success && long.TryParse(mm.Groups[1].Value, out var num) && validIds.Contains(num))
                             mid = num;
                     }
-                    // 再兜底：RelicCardComponent.icon.Id 有时就是 masterId
                     if (mid == 0)
                     {
-                        try
-                        {
-                            var icon = c.icon;
-                            if (icon != null && validIds.Contains(icon.Id)) mid = icon.Id;
-                        }
-                        catch (Exception) { }
+                        try { if (validIds.Contains(icon.Id)) mid = icon.Id; } catch (Exception) { }
                     }
-
-                    string name = "";
-                    string detail = "";
-                    try { if (c.headText != null) name = c.headText.text ?? ""; } catch (Exception) { }
-                    try { if (c.detailText != null) detail = c.detailText.text ?? ""; } catch (Exception) { }
-                    name = (name ?? "").Replace("\t", " ").Replace("\n", " ").Replace("\r", " ").Trim();
-                    detail = (detail ?? "").Replace("\t", " ").Replace("\n", " ").Replace("\r", " ").Trim();
-
-                    sb.Append(c.OptionId).Append('\t')
-                      .Append(mid).Append('\t')
-                      .Append(asset).Append('\t')
-                      .Append(name).Append('\t')
-                      .Append(detail).Append('\t')
-                      .Append(UiScan.PathOf(c.transform)).Append('\n');
+                    sb.Append(slot).Append('\t').Append(mid).Append('\n');
                 }
             }
             catch (Exception e) { sb.AppendLine("error: " + e.Message); }
             return sb.ToString();
         }
 
-        internal void ProbeRelicTable()
-        {
+        internal void ProbeRelicTable()        {
             if (_probed) return;
             _probed = true;
             var sb = new StringBuilder();

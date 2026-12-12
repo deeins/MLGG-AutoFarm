@@ -386,7 +386,8 @@ local RELIC_FLOOR = { heal_low_hp = 60, revive_normal = 80, revive_hard = 110 }
 local function score_relic(card, context)
     context = context or "relic"
     local tags = relic_tags(card)
-    local is_life_core = tostring(card.name or ""):find("生命核心", 1, true) ~= nil
+    local is_life_core = (tonumber(card.mid) == 4002)
+        or tostring(card.name or ""):find("生命核心", 1, true) ~= nil
     -- 生命核心的“完全恢复”只在局内商店商品上生效；
     -- 遗物三选一里的同名遗物没有回满能力，满血/残血都没有这个价值，直接按最低档。
     if is_life_core and context ~= "shop" then
@@ -546,6 +547,7 @@ local function read_relic_cards()
     if relic_cards_dump then
         local ok, txt = pcall(relic_cards_dump)
         if ok and type(txt) == "string" then
+            local sawMid = false
             local okParse, errParse = pcall(function()
                 local dumped = {}
                 for line in txt:gmatch("[^\r\n]+") do
@@ -553,11 +555,23 @@ local function read_relic_cards()
                     if #f >= 3 then
                         local path = f[6] or ""
                         local opt = tonumber(f[1])
+                        local mid = tonumber(f[2]) or 0
+                        -- 兜底：AssetId 里常带遗物数字 ID（relic_1001 / 1001_R…）。
+                        -- 只有能查到评分/标签表时才采用，避免误用资源序号。
+                        if mid == 0 then
+                            local asset = tostring(f[3] or "")
+                            local n = tonumber(asset:match("(%d+)"))
+                            if n and ((RELIC_SCORE_BY_MID and RELIC_SCORE_BY_MID[n])
+                                or (RELIC_TAGS_BY_MID and RELIC_TAGS_BY_MID[n])) then
+                                mid = n
+                            end
+                        end
+                        if mid > 0 then sawMid = true end
                         local slot = (path ~= "" and slot_of(path)) or (opt and opt + 1) or nil
                         if slot then
                             dumped[slot] = {
                                 slot = slot,
-                                mid = tonumber(f[2]) or 0,
+                                mid = mid,
                                 name = strip_tags(f[4] or ""),
                                 detail = strip_tags(f[5] or ""),
                                 btn = path ~= "" and path or nil,
@@ -576,6 +590,8 @@ local function read_relic_cards()
             end)
             if not okParse then
                 logf("relic_cards_dump 解析失败，退回文本扫描: %s", tostring(errParse))
+            elseif not sawMid then
+                logf("relic_cards_dump 没有拿到 mid: %s", txt)
             end
         end
     end
@@ -837,10 +853,19 @@ local function handle_relic()
         relic_try = relic_try + 1
         relic_used[pick.slot] = true
         tr("选遗物 #%d「%s」（分 %.0f）", pick.slot, tostring(pick.name), score)
-        click_label(pick.name)
+        -- 多语言下名字不可靠：优先走组件路径，失败再按名字兜底
+        if pick.btn then
+            click(pick.btn)
+        else
+            click_label(pick.name)
+        end
         wait(1.0)
         if screen() == "选遗物" then
-            click(pick.btn)
+            if pick.btn then
+                click_label(pick.name)
+            else
+                click(pick.btn)
+            end
             wait(0.8)
         end
         if screen() ~= "选遗物" then

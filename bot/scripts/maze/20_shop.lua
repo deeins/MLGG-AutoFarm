@@ -15,6 +15,92 @@ local VARIANT = {
     mining = "Activity",
 }
 
+-- 调装商店商品名：配置里是官方简体中文，游戏内可能按语言/汉化显示
+-- Phys. Type ... / Artifact - ... / 繁體裝備名。这里只做商店行名的别名，
+-- 不影响角色/遗物 MasterData。
+local SHOP_ALIASES = {
+    -- 物理型装备
+    ["Phys.TypeJetEngine"] = "物理型装备：喷气发动机",
+    ["Phys.TypeBattery"] = "物理型专用电池",
+    ["Phys.TypeActuator"] = "物理型装备驱动器",
+    ["Phys.TypeSensor"] = "物理型装备传感器",
+    -- EN 型装备
+    ["ENTypeJetEngine"] = "EN型装备：喷气发动机",
+    ["ENTypeBattery"] = "EN型专用电池",
+    ["ENTypeActuator"] = "EN型装备驱动器",
+    ["ENTypeSensor"] = "EN型装备传感器",
+    -- 敏捷型装备
+    ["AgileTypeJetEngine"] = "敏捷型装备：喷气发动机",
+    ["AgileTypeBattery"] = "敏捷型专用电池",
+    ["AgileTypeActuator"] = "敏捷型装备：驱动器",
+    ["AgileTypeSensor"] = "敏捷型装备传感器",
+    -- 繁體商品名（有些客户端 MasterData 仍显示繁中）
+    ["物理型装备:噴氣發動機"] = "物理型装备：喷气发动机",
+    ["物理型專用電池"] = "物理型专用电池",
+    ["物理型装备:驅動器"] = "物理型装备驱动器",
+    ["物理型装备:傳感器"] = "物理型装备传感器",
+    ["EN型装备:噴氣發動機"] = "EN型装备：喷气发动机",
+    ["EN型專用電池"] = "EN型专用电池",
+    ["EN型装备:驅動器"] = "EN型装备驱动器",
+    ["EN型装备:傳感器"] = "EN型装备传感器",
+    ["敏捷型装备:噴氣發動機"] = "敏捷型装备：喷气发动机",
+    ["敏捷型專用電池"] = "敏捷型专用电池",
+    ["敏捷型装备:驅動器"] = "敏捷型装备：驱动器",
+    ["敏捷型装备:傳感器"] = "敏捷型装备传感器",
+    -- 圣遗物
+    ["Artifact-HP"] = "圣遗物【HP】",
+    ["Artifact-ATK"] = "圣遗物【攻击力】",
+    ["Artifact-DEF"] = "圣遗物【防御力】",
+    ["Artifact-AS"] = "圣遗物【行动速度】",
+    ["Artifact-CRT"] = "圣遗物【暴击率】",
+    -- 每日技能报告
+    ["AggressiveSkillReportI"] = "勇猛技能报告I",
+    ["CuteSkillReportI"] = "可爱技能报告I",
+    ["SmartSkillReportI"] = "聪慧技能报告Ⅰ",
+    ["ShySkillReportI"] = "害羞技能报告I",
+    ["ComicalSkillReportI"] = "逗趣技能报告I",
+    ["CleverSkillReportI"] = "机敏技能报告Ⅰ",
+    ["AggressiveSkillReportII"] = "勇猛技能报告II",
+    ["CuteSkillReportII"] = "可爱技能报告II",
+    ["SmartSkillReportII"] = "聪慧技能报告Ⅱ",
+    ["ShySkillReportII"] = "害羞技能报告II",
+    ["ComicalSkillReportII"] = "逗趣技能报告II",
+    ["CleverSkillReportII"] = "机敏技能报告Ⅱ",
+    ["UpdateDisk"] = "更新盘",
+    ["UpdateUnit"] = "更新单元",
+    -- 采掘效率（英文/繁中客户端）
+    ["MiningEfficiency(Cash)"] = "采掘效率 (资金)",
+    ["MiningEfficiency(Funds)"] = "采掘效率 (资金)",
+    ["MiningEfficiency(TechReport)"] = "采掘效率 (技术报告)",
+    ["MiningEfficiency(TrainingReport)"] = "采掘效率 (训练报告)",
+}
+
+local function canon_shop_name(name)
+    local n = norm(name)
+    local alias = SHOP_ALIASES[n]
+    if alias then return norm(alias) end
+    -- 商店 MasterData 偶尔仍是繁體：先做最小的术语转换，再走别名/包含匹配
+    n = n:gsub("報告", "报告")
+        :gsub("聖遺物", "圣遗物")
+        :gsub("攻擊", "攻击")
+        :gsub("防禦", "防御")
+        :gsub("行動速度", "行动速度")
+        :gsub("暴擊率", "暴击率")
+        :gsub("可愛", "可爱")
+        :gsub("聰慧", "聪慧")
+        :gsub("機敏", "机敏")
+        :gsub("專用", "专用")
+        :gsub("裝備", "装备")
+        :gsub("傳感器", "传感器")
+        :gsub("驅動器", "驱动器")
+        :gsub("電池", "电池")
+        :gsub("噴氣", "喷气")
+        :gsub("發動機", "发动机")
+    alias = SHOP_ALIASES[n]
+    if alias then return norm(alias) end
+    return n
+end
+
 
 -- 读余额：直接定位 OreAmount/AmountText（0 也要能读出来）
 local function ore_now()
@@ -33,14 +119,14 @@ local function daily_available()
     return -1, -1
 end
 local function row_by_name(rows, name)
-    local target = norm(name)
+    local target = canon_shop_name(name)
     for _, r in ipairs(rows) do
-        if norm(r.name) == target then return r end
+        if canon_shop_name(r.name) == target then return r end
     end
     -- 宽松匹配：包含关系（去掉括号内容再比）
     local bare = target:gsub("%(.-%)", "")
     for _, r in ipairs(rows) do
-        local rn = norm(r.name)
+        local rn = canon_shop_name(r.name)
         if rn ~= "" and (rn:find(bare, 1, true) or bare:find(rn, 1, true)) then return r end
     end
     return nil

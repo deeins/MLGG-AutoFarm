@@ -4,6 +4,7 @@ bot/AutoFarm/obj/
 bot/AutoFarm/bin/
 ui/QtConfigurator/build/
 ui/QtConfigurator/build_*/
+ui/QtConfigurator/ui/
 research/luacheck/out/
 dist/release/
 
@@ -24,6 +25,7 @@ bot/dist/armed.txt
 bot/dist/pause.txt
 bot/dist/current_*.txt
 bot/dist/textmap/textmap_miss.txt
+bot/dist/textmap/textmap_unmapped.txt
 bot/dist/inspect*.txt
 bot/dist/ui_dump.txt
 bot/dist/capture_*.txt
