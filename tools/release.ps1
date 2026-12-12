@@ -280,10 +280,24 @@ if ($DataOnly) {
     $env:DOTNET_CLI_TELEMETRY_OPTOUT = '1'
 
     # GenerateAssemblyInfo=true 让 -p:Version 真正写进 DLL 的程序集属性
-    & dotnet build $csproj -c Release -o $stage2 --nologo -v:m `
-        -p:GenerateAssemblyInfo=true -p:Version=$Version `
-        -p:AssemblyVersion=$quad -p:FileVersion=$quad -p:GameDir=$GameDir
-    if ($LASTEXITCODE -ne 0) { Die "dotnet build 失败（退出码 $LASTEXITCODE）" }
+    # BuildVersion.cs 是 BepInPlugin / 日志用的版本号，构建前临时改写、构建后还原，
+    # 保证 DLL 里自报的版本和 VERSION 一致（否则会一直显示旧版本）。
+    $bvPath = Join-Path (Split-Path -Parent $csproj) 'src\BuildVersion.cs'
+    $bvRaw = $null
+    if (Test-Path $bvPath) {
+        $bvRaw = [System.IO.File]::ReadAllBytes($bvPath)
+        $bvText = [System.Text.Encoding]::UTF8.GetString($bvRaw)
+        $bvPatched = [regex]::Replace($bvText, 'Value\s*=\s*"[^"]*"', ('Value = "' + $Version + '"'))
+        [System.IO.File]::WriteAllBytes($bvPath, (New-Object System.Text.UTF8Encoding($false)).GetBytes($bvPatched))
+    }
+    try {
+        & dotnet build $csproj -c Release -o $stage2 --nologo -v:m `
+            -p:GenerateAssemblyInfo=true -p:Version=$Version `
+            -p:AssemblyVersion=$quad -p:FileVersion=$quad -p:GameDir=$GameDir
+        if ($LASTEXITCODE -ne 0) { Die "dotnet build 失败（退出码 $LASTEXITCODE）" }
+    } finally {
+        if ($bvRaw) { [System.IO.File]::WriteAllBytes($bvPath, $bvRaw) }
+    }
 
     $dll = Join-Path $stage2 'MLGG.AutoFarm.dll'
     if (-not (Test-Path $dll)) { Die "没有生成 $dll" }
