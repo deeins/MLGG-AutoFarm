@@ -61,4 +61,6 @@ bot/tools/python/
 # 属于「发布内容」，是否提交看你仓库的定位：
 #   - 只想放源码：把 bot/dist/ 整个忽略，release 里由脚本生成；
 #   - 想带一份可直接运行的默认数据：保留这几个文件，忽略上面的日志/备份即可。
+# 发布文案（GitHub Release 正文/群短版）：自用，放 dist/release/RELEASE_NOTES-v<版本>.local.md
 RELEASE_NOTES-*.md
+RELEASE-NOTES-*.md

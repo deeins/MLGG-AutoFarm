@@ -25,8 +25,10 @@ dist\release\MLGG-AutoFarm-v0.4.2\AutoFarm\                ← 组装目录，�
 > 不是 `bot\dist\config.json`——后者是本机正在用的配置（区域、开关、故事自动等），
 > 不会被打进包。要改新用户的默认设置，改 `packaging\default-config.json`。
 >
-> 发布文案（GitHub Release 正文/群短版）是自用文件，放在 **`dist\release\RELEASE_NOTES-v<版本>.md`**，
-> 不入库（`.gitignore` 已排除）；上传 Release 时从 CHANGELOG 对应段落或这份本地文案里贴。
+> 发布文案（GitHub Release 正文/群短版）是自用文件，放在
+> **`dist\release\RELEASE_NOTES-v<版本>.local.md`**（`.local.md` 后缀表示不入库），
+> `dist\release\` 本身也在 `.gitignore` 里；上传 Release 时从 CHANGELOG 对应段落
+> 或这份本地文案里贴。
 
 上传到 GitHub Release：
 
