@@ -60,7 +60,7 @@ struct Dungeon
 
 struct AppConfig
 {
-    int version = 3;
+    int version = 4;   // v4：新增圣遗物结晶（201 层起）与「目标完成（不设上限）」模式
     QString activeDungeon;
     // 文本适配表：auto / official-cn / zh-tw / en / jp / fan-cn / custom
     QString textProfile = "auto";

@@ -12,6 +12,9 @@
 --   6) 确认键点不动 → 写停止原因，不静默卡死
 --   7) 第二次进店（页已缓存）仍能判定目标完成并停止
 --   8) 进店时的「每日兑换奖励量已更新」通知（只有 OK）→ 点掉后继续买，不结束
+--   9) 不设上限模式：到 loops 上限但目标未完成也继续
+--  10) 不设上限模式：目标全部完成才停止
+--  11) 英文客户端行名 Artifact Crystal - HP 能匹配中文 canonical 配置
 -- ============================================================
 
 local TV = "Root Lifetime Scope/Layout Manager/Foreground Canvas/SafeArea/GameUi/Maze/TuneUpStore/Container/ViewContainer/"
@@ -69,7 +72,7 @@ function switch_multiplier()
     else FAKE.mult = "×1" end
 end
 function param(k)
-    if k == "loops_mode" then return "目标完成" end
+    if k == "loops_mode" then return FAKE.loops_mode or "目标完成" end
     return ""
 end
 function stop_all(m) FAKE.stop = m; print("[STOP] " .. tostring(m)) end
@@ -217,6 +220,7 @@ local function run_case(label, cfg, setup)
     FAKE.clicks = {}
     FAKE.loops_done = setup.loops_done or 0
     FAKE.loops_target = setup.loops_target or 0
+    FAKE.loops_mode = setup.loops_mode or "目标完成"
     rebuild_items()
 
     print("===== " .. label .. " =====")
@@ -429,6 +433,65 @@ do
     check("S8 通知弹窗点掉后继续买/离开", FAKE.screen == "路线选择", FAKE.screen)
     check("S8 目标完成仍会停止", FAKE.stop ~= nil and FAKE.stop:find("目标全部完成", 1, true) ~= nil, FAKE.stop)
     check("S8 点了「完成」（没有在进店时直接返回）", (FAKE.leave_clicks or 0) >= 1, FAKE.leave_clicks)
+end
+
+-- ---------- 场景 9：不设上限模式：达到 loops 上限但目标未完成也不停 ----------
+do
+    local pages = {
+        ["artifact:1"] = { variant = "Artifact", subs = { true }, rows = {
+            { name = "圣遗物【HP】", level = 140, cap = 150 },
+        } },
+    }
+    local cfg = {
+        cat("artifact", { sub("物理型", true, { item("圣遗物【HP】", true, true) }) }),
+        cat("equipment", {}),
+        cat("mining", {}),
+    }
+    run_case("S9 不设上限+到上限未完成", cfg, {
+        pages = pages, ore = 0, cost = 10, tier = 300,
+        loops_done = 50, loops_target = 50,
+        loops_mode = "目标完成（不设上限）",
+    })
+    check("S9 到上限也不停止", FAKE.stop == nil, FAKE.stop)
+    check("S9 已离开商店继续下一轮", FAKE.screen == "路线选择", FAKE.screen)
+end
+
+-- ---------- 场景 10：不设上限模式：目标全部完成仍然停止 ----------
+do
+    local pages = {
+        ["artifact:1"] = { variant = "Artifact", subs = { true }, rows = {
+            { name = "圣遗物【HP】", level = 150, cap = 150 },
+        } },
+    }
+    local cfg = {
+        cat("artifact", { sub("物理型", true, { item("圣遗物【HP】", true, true) }) }),
+        cat("equipment", {}),
+        cat("mining", {}),
+    }
+    run_case("S10 不设上限+目标完成", cfg, {
+        pages = pages, ore = 10, cost = 10, tier = 310,
+        loops_done = 50, loops_target = 50,
+        loops_mode = "目标完成（不设上限）",
+    })
+    check("S10 目标完成才停止",
+        FAKE.stop ~= nil and FAKE.stop:find("目标全部完成", 1, true) ~= nil, FAKE.stop)
+end
+
+-- ---------- 场景 11：英文客户端行名 → 中文 canonical 仍能买到 ----------
+do
+    local pages = {
+        ["artifact:1"] = { variant = "Artifact", subs = { true }, rows = {
+            { name = "Artifact Crystal - HP", level = 19, cap = 20 },
+        } },
+    }
+    local cfg = {
+        cat("artifact", { sub("物理型", true, { item("圣遗物结晶【HP】", true, true) }) }),
+        cat("equipment", {}),
+        cat("mining", {}),
+    }
+    run_case("S11 英文名匹配", cfg, { pages = pages, ore = 10, cost = 10, tier = 320 })
+    check("S11 英文行名能匹配中文配置",
+        pages["artifact:1"].rows[1].level == 20, pages["artifact:1"].rows[1].level)
 end
 
 print(string.format("===== 商店回归结果：%d 通过 / %d 失败 =====", passes, fails))

@@ -23,6 +23,8 @@ mkdir "%OUT%"
 echo === moc ===
 "%QT%\bin\moc.exe" src\MainWindow.h -o "%OUT%\moc_MainWindow.cpp"
 if errorlevel 1 goto :fail
+"%QT%\bin\moc.exe" src\ConnectDialog.h -o "%OUT%\moc_ConnectDialog.cpp"
+if errorlevel 1 goto :fail
 "%QT%\bin\moc.exe" src\ScoringModel.h -o "%OUT%\moc_ScoringModel.cpp"
 if errorlevel 1 goto :fail
 "%QT%\bin\moc.exe" src\ScoringClient.h -o "%OUT%\moc_ScoringClient.cpp"
@@ -68,8 +70,8 @@ if errorlevel 1 goto :fail
 echo === cl ===
 cl /nologo /std:c++17 /Zc:__cplusplus /permissive- /utf-8 /EHsc /MD /O2 /W3 ^
    /I "%QT%\include" /I "%QT%\include\QtWidgets" /I "%QT%\include\QtCore" /I "%QT%\include\QtGui" ^
-   src\main.cpp src\MainWindow.cpp src\Config.cpp src\Catalog.cpp src\I18n.cpp src\ScoringModel.cpp src\ScoringClient.cpp src\ScoringPage.cpp src\ScoringDelegate.cpp ^
-   "%OUT%\moc_MainWindow.cpp" "%OUT%\moc_ScoringModel.cpp" "%OUT%\moc_ScoringClient.cpp" "%OUT%\moc_ScoringPage.cpp" "%OUT%\moc_ScoringDelegate.cpp" "%OUT%\qrc_theme.cpp" "%OUT%\qrc_appicon.cpp" "%OUT%\qrc_i18n.cpp" "%OUT%\app.res" ^
+   src\main.cpp src\MainWindow.cpp src\ConnectDialog.cpp src\Config.cpp src\Catalog.cpp src\I18n.cpp src\ScoringModel.cpp src\ScoringClient.cpp src\ScoringPage.cpp src\ScoringDelegate.cpp ^
+   "%OUT%\moc_MainWindow.cpp" "%OUT%\moc_ConnectDialog.cpp" "%OUT%\moc_ScoringModel.cpp" "%OUT%\moc_ScoringClient.cpp" "%OUT%\moc_ScoringPage.cpp" "%OUT%\moc_ScoringDelegate.cpp" "%OUT%\qrc_theme.cpp" "%OUT%\qrc_appicon.cpp" "%OUT%\qrc_i18n.cpp" "%OUT%\app.res" ^
    /Fo"%OUT%\\" /Fe"%OUT%\AutoFarmConfigurator.exe" ^
    /link /LIBPATH:"%QT%\lib" Qt6Widgets.lib Qt6Gui.lib Qt6Core.lib user32.lib /SUBSYSTEM:WINDOWS /ENTRY:mainCRTStartup > "%OUT%\cl.log" 2>&1
 set "RC=%ERRORLEVEL%"

@@ -29,20 +29,26 @@ QLabel#AppTitle {
     color: #e6edf6;
 }
 
-QLabel#StatusPill {
+QPushButton#StatusPill {
     color: #34d399;
     background: #10241d;
+    border: none;
     border-radius: 11px;
     padding: 4px 12px;
     font-size: 12px;
+    text-align: center;
 }
 
-QLabel#StatusPill[state="paused"] {
+QPushButton#StatusPill:hover {
+    background: #163026;
+}
+
+QPushButton#StatusPill[state="paused"] {
     color: #fbbf24;
     background: #2a2312;
 }
 
-QLabel#StatusPill[state="off"] {
+QPushButton#StatusPill[state="off"] {
     color: #8b9bb0;
     background: #1a222c;
 }
@@ -589,4 +595,60 @@ QPushButton:disabled {
     color: #5b6675;
     background: #161d26;
     border: 1px solid #242f3c;
+}
+
+/* ---------- 连接游戏（ConnectDialog） ---------- */
+QScrollArea#ConnectScroll, QWidget#ConnectRows {
+    background: transparent;
+}
+
+QFrame#ConnectRow {
+    background: #101822;
+    border: 1px solid #1f2a36;
+    border-radius: 8px;
+}
+
+QFrame#ConnectRow:hover {
+    border-color: #2b3b4f;
+}
+
+QRadioButton {
+    color: #e6edf6;
+    font-size: 13px;
+    spacing: 8px;
+}
+
+QLabel#RowPath {
+    color: #7f93a8;
+    font-size: 12px;
+}
+
+QLabel#RowStatus {
+    color: #8b9bb0;
+    font-size: 12px;
+}
+
+QLabel#RowStatus[state="ok"], QLabel#RowPath[state="ok"] {
+    color: #34d399;
+}
+
+QLabel#RowStatus[state="warn"], QLabel#RowPath[state="warn"] {
+    color: #fbbf24;
+}
+
+QLabel#RowStatus[state="bad"], QLabel#RowPath[state="bad"] {
+    color: #f87171;
+}
+
+QLabel#DialogHint {
+    color: #fbbf24;
+    background: #2a2312;
+    border-radius: 6px;
+    padding: 6px 10px;
+    font-size: 12px;
+}
+
+QLabel#DialogHint[state="bad"] {
+    color: #f87171;
+    background: #2c1619;
 }

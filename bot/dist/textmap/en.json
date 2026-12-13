@@ -102,7 +102,15 @@
     "Agile Type Jet Engine": "敏捷型装备：喷气发动机",
     "Agile Type Battery": "敏捷型专用电池",
     "Agile Type Actuator": "敏捷型装备：驱动器",
-    "Agile Type Sensor": "敏捷型装备传感器"
+    "Agile Type Sensor": "敏捷型装备传感器",
+    "Artifact - HP": "圣遗物【HP】",
+    "Artifact - ATK": "圣遗物【攻击力】",
+    "Artifact - DEF": "圣遗物【防御力】",
+    "Artifact - AS": "圣遗物【行动速度】",
+    "Artifact - CRT": "圣遗物【暴击率】",
+    "Artifact Crystal - HP": "圣遗物结晶【HP】",
+    "Artifact Crystal - ATK": "圣遗物结晶【攻击力】",
+    "Artifact Crystal - DEF": "圣遗物结晶【防御力】"
   },
   "replace": [
     { "from": "Today's Limit", "to": "今日购买次数" },

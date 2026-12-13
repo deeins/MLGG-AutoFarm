@@ -17,6 +17,7 @@ class QDialog;
 class QPlainTextEdit;
 class QComboBox;
 class QCheckBox;
+class QSpinBox;
 class ScoringPage;
 
 class MainWindow : public QMainWindow
@@ -29,6 +30,8 @@ public:
     void selectCategory(int index);
     // 打开「评分表」页；table 为空时用页面当前选择的表
     void showScoring(const QString &table = QString(), int sheet = -1);
+    // 打开「连接游戏」对话框（标题栏状态灯 / 左侧「工具」入口）
+    void openConnectDialog();
 
 protected:
     void mousePressEvent(QMouseEvent *e) override;
@@ -69,6 +72,16 @@ private:
     QVector<ShopItem> *currentItems();
     QVector<ShopSub> *currentSubs();
     int levelCap() const;
+    int currentArea() const;
+    // 圣遗物结晶（201 层起）有自己的等级上限：初始 20，每 10 层 +10。
+    int crystalLevelCap() const;
+    bool isCrystalArtifact(const ShopItem &it) const;
+    int itemLevelCap(const ShopItem &it) const;
+    // 200 层及以下：结晶商品仍显示，但整行置灰，提示 200 以上开放。
+    bool isShopItemLocked(const ShopItem &it) const;
+    bool isUnlimitedMode() const;
+    void syncLoopModeUi();
+    void updateLoopLabel();
 
     // 名称按界面语言显示；用户改过名的保留用户名字
     QString itemLabel(const ShopItem &it) const;
@@ -92,7 +105,7 @@ private:
 
     // widgets
     QWidget *m_center = nullptr;      // rounded root
-    QLabel *m_statusPill = nullptr;
+    QPushButton *m_statusPill = nullptr;
     QLabel *m_title = nullptr;
     QWidget *m_navBox = nullptr;
     QVBoxLayout *m_navLayout = nullptr;
@@ -106,6 +119,8 @@ private:
     QLabel *m_lbScreen = nullptr;
     QString m_screenText;   // 底部状态栏完整文本（被窗口宽度截断时进 tooltip）
     QLabel *m_capLabel = nullptr;
+    QSpinBox *m_loopsSpin = nullptr;
+    QLabel *m_loopsUnit = nullptr;
     QPushButton *m_btnPause = nullptr;
     QPushButton *m_btnRun = nullptr;
     QPushButton *m_btnLog = nullptr;

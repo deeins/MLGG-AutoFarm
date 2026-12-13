@@ -104,7 +104,20 @@ local function select_by_scrollbar(want)
     local _, max0 = visible_range()
 
     local top = (max0 > 0) and max0 or MAX_AREA
-    local v = (top - want) / (top - 1)
+    -- 目标超过 200（或超过当前可见最大）时，先滚到顶部读真实最大层级，
+    -- 再用它当分母。200 只是旧版本的上限假设，不能直接拿来推 200+ 区域。
+    if want > MAX_AREA or (max0 > 0 and want > max0) then
+        scrollbar(DIALOG, 0)   -- 这个界面的 0 = 顶部（201→1 时 1 = 底部已验证）
+        wait(0.5)
+        local _, top_now = visible_range()
+        if top_now > top then top = top_now end
+        if top < want then
+            log(string.format("目标 %d 高于区域列表最大 %d，放弃（不漂移）", want, top))
+            return false
+        end
+        log(string.format("检测到区域列表顶部=%d（目标 %d）", top, want))
+    end
+    local v = (top - want) / math.max(1, top - 1)
     if v < 0 then v = 0 end
     if v > 1 then v = 1 end
     log(string.format("目标 %d → v=%.3f（顶部=%d）", want, v, top))

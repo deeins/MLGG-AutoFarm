@@ -27,7 +27,9 @@ MLGG AutoFarm v{{VERSION}}
 DMM e 服 / 免安装版注意：
 - 官方只发**一个完整包**，e 服也用同一个包；干净目录安装器会自动装
   BepInEx 6.0.0-be.793，已有 BepInEx 则直接复用。
-- 免安装版没有注册表记录，安装时必须显式指定：
+- 配置器能自动找到 Steam（appmanifest）和 DMM（DMM GAME PLAYER 的
+  dmmgame.cnf）安装的游戏；免安装版没有安装记录，在「连接游戏」里选
+  「其他 / 免安装版（e服）」填游戏根目录，或用命令行：
   install.bat -GameDir "E:\Game\1208_3_1_MuvLuvGirlsGardenX"
 - e 服的 GameAssembly / build-guid 和 Steam 版不同，但当前插件用到的类型兼容，
   实际产出的 DLL 与 Steam 包字节相同；以后游戏更新如果出现类型/版本错误，
@@ -92,6 +94,10 @@ winhttp.dll、doorstop_config.ini、.doorstop_version 和 BepInEx 目录再安�
      - 在 BepInEx\plugins 下建立指向 AutoFarm\bot\dist 的目录联接；
      - 建一个桌面快捷方式。
    如果检测到 MuvluvMod / MuvluvUiTranslate，会打印出来但不碰它们。
+   【另一种安装方式】双击 AutoFarm\AutoFarmConfigurator.exe，点标题栏的
+   「未连接 / 已停止」按钮（或左侧「工具 → 连接游戏」），在弹窗里选
+   Steam 版 / DMM 版 / 其他（e服，手填游戏根目录），点「安装」即可；
+   不用关配置器，也不用管命令行参数。
 3. 从 Steam 正常启动游戏。
    ★ 第一次启动会比较慢：BepInEx 要在本机生成 interop 适配层（约 180MB），
      可能白屏 / 卡 1-5 分钟（其中 Cpp2IL 分析约 1-2 分钟，占大头），之后每次
@@ -117,8 +123,24 @@ winhttp.dll、doorstop_config.ini、.doorstop_version 和 BepInEx 目录再安�
 
 四、卸载
 ----------------------------------------
-双击 AutoFarm\uninstall.bat：
+两种方式，按需要选：
 
+A. 配置器 →「连接游戏」→ 选中游戏：
+   - 「删除联接」：只删 BepInEx\plugins\AutoFarm 联接；
+     保留 bot\dist、config.json、rules.txt 以及 BepInEx 本身。
+     适合搬迁 AutoFarm 文件夹、临时断开插件。
+   - 「卸载」：删联接 + 桌面快捷方式，并按安装记录移除安装包放进游戏目录的
+     BepInEx 文件；汉化补丁等第三方插件、游戏本体都保留。
+
+B. 命令行（在 AutoFarm 目录里）：
+   install.bat -RemoveLink       只删联接
+   uninstall.bat                 完整卸载
+   uninstall.bat -KeepBepInEx    只卸插件，保留 BepInEx
+   都可以加 -GameDir "X:\...\游戏根目录" 指定游戏。
+
+不管用哪种，游戏都要先退出（DLL / 联接被占用时会失败并提示）。
+
+uninstall.bat 的删除规则：
 - 一定删除：BepInEx\plugins\AutoFarm 目录联接、桌面快捷方式；
 - 会删除：只有 BepInEx 是「本安装包装的」、且没有别的插件/补丁、文件也没被改过时，
   才会按 .bepinex-installed.json 里的逐文件 sha256 精确移除 winhttp.dll /
@@ -191,7 +213,7 @@ Q: 装好之后我把 AutoFarm 文件夹挪到了别的位置，插件就不加�
       按新路径重建，数据（config.json 等）跟着文件夹一起走。
       如果要迁移游戏目录：同一磁盘直接移动即可（联接会跟着走）；跨盘复制前
       只删联接，不要卸载：
-          rmdir "BepInEx\plugins\AutoFarm"      （不要加 /s，只删链接）
+          install.bat -RemoveLink      （只删联接；也可以手动 rmdir "BepInEx\plugins\AutoFarm"）
       或者用 uninstall.bat -KeepBepInEx（保留 BepInEx 和 interop）。
       不要用普通 uninstall.bat 做这一步——如果 BepInEx 是安装包装的、
       且没有别的插件/补丁，它会连 BepInEx 和 interop 一起清掉，

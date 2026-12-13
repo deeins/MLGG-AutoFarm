@@ -30,6 +30,8 @@
 2. 解压到游戏根目录（推荐；也可以放任意位置，运行 `install.bat -GameDir "..."` 指定游戏目录），
    双击 `AutoFarm\install.bat`
    （没装过 BepInEx 会自动装好，装过的不动；会自动建桌面快捷方式）
+   也可以直接打开 `AutoFarmConfigurator.exe`，点标题栏的「未连接」按钮 →
+   「连接游戏」，在弹窗里选 Steam / DMM / e服（手填根目录）→「安装」。
 3. 从 Steam 启动游戏（第一次启动要等 BepInEx 生成 interop，1-5 分钟；之后很快）
 4. 打开「AutoFarm 配置器」，选副本 → 点「开始」
    （装了日文版或汉化补丁时，底部「文本」保持「自动」即可；个别没匹配上的词见
@@ -94,6 +96,22 @@ pwsh -File tools\sync_to_repo.ps1 -Target E:\work\OtherWork\MLGG-AutoFarm
 
 > 游戏不在默认位置、自动探测不到时，加 `-GameDir "X:\...\游戏根目录"`（显式指定后不会再自动猜，
 > 指错了会直接报错，避免误改别的游戏）。
+
+### 调「连接游戏 / 安装 / 删除联接」时的权限问题
+
+配置器是在谁的进程树里启动的，它的子 PowerShell 就继承谁的权限：
+
+- **要装到真实游戏**：在资源管理器里**双击** `ui\QtConfigurator\build\AutoFarmConfigurator.exe`
+  （或 `run.bat`、桌面快捷方式）。不要从被沙盒/受限的终端（例如本仓库的 agent 终端）启动，
+  否则子进程对工作区外的游戏目录没有写权限，安装/删除联接会报 `Access denied`。
+- **只想在工作区内调 UI**：不用碰真实游戏。先造一个假游戏目录：
+
+  ```powershell
+  pwsh -File tools\dev_game.ps1
+  ```
+
+  然后在配置器里选「连接游戏 → 其他 / 免安装版（e服）」，粘贴它打印的 `.tmp\devgame`
+  路径，安装 / 删除联接 / 卸载都能完整走通；清理用 `pwsh -File tools\dev_game.ps1 -Reset`。
 
 打包细节、图标怎么换、"不给源码"能做到什么程度：见 **[RELEASE.md](RELEASE.md)**。
 

@@ -20,18 +20,28 @@
       .\install.bat -NoShortcut         # 不建桌面快捷方式
       .\install.bat -DryRun             # 只检查，不改动
       .\install.bat -Force              # 允许把残留的 BepInEx / 共享文件改名备份
+      .\install.bat -RemoveLink         # 只删插件联接，保留 bot\dist / 配置 / BepInEx
 #>
 [CmdletBinding()]
 param(
     [string]$GameDir,
     [switch]$NoShortcut,
     [switch]$DryRun,
-    [switch]$Force
+    [switch]$Force,
+    [switch]$Detect,     # 只探测游戏目录，输出 JSON，不改动任何文件
+    [switch]$RemoveLink, # 只删除 BepInEx\plugins\AutoFarm 联接，不动 bot\dist / 配置 / BepInEx
+    [switch]$Json        # 结构化输出：事件按行 JSON，给配置器解析
 )
 
 $ErrorActionPreference = 'Stop'
 
 $appDir    = $PSScriptRoot
+# 开发布局：本脚本在仓库的 packaging\ 下，运行时目录是上一级的 bot\dist。
+# 发布包布局：install.ps1 和 bot\dist 并排放在 AutoFarm\ 里，不会走这个分支。
+if (-not (Test-Path (Join-Path $appDir 'bot\dist')) -and
+    (Test-Path (Join-Path $appDir '..\bot\dist'))) {
+    $appDir = (Resolve-Path (Join-Path $appDir '..')).Path
+}
 $dist      = Join-Path $appDir 'bot\dist'
 $exe       = Join-Path $appDir 'AutoFarmConfigurator.exe'
 $bepBundle = Join-Path $appDir 'bepinex'
@@ -39,15 +49,34 @@ $marker    = Join-Path $appDir '.bepinex-installed.json'
 
 $ManifestFiles = New-Object System.Collections.ArrayList
 $FrameworkOwned = $false
+$script:Platform = 'manual'
 
-function Fail([string]$m) {
+# Windows PowerShell 5.1 的 stdout 默认按控制台代码页编码，日文/中文路径过管道会变 '?'。
+# 配置器按 UTF-8 读，所以 -Json 时先固定编码；人类模式保持原样。
+if ($Json) {
+    try {
+        [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false)
+        $OutputEncoding = [Console]::OutputEncoding
+    } catch { }
+}
+
+# 给配置器的结构化事件：一行一个 JSON 对象。人类可读输出仍走 Write-Host，
+# 配置器把解析不了的行当普通日志显示，所以两种输出可以混在同一个管道里。
+function Emit([object]$obj) {
+    if (-not $Json) { return }
+    Write-Output ($obj | ConvertTo-Json -Compress -Depth 8)
+}
+
+function Fail([string]$m, [int]$Code = 1) {
+    Emit @{ type = 'error'; code = $Code; message = $m }
     Write-Host ''
     Write-Host $m -ForegroundColor Red
     Write-Host ''
-    exit 1
+    exit $Code
 }
 
 function Step([string]$m) {
+    Emit @{ type = 'step'; text = $m }
     Write-Host ''
     Write-Host "== $m" -ForegroundColor Cyan
 }
@@ -95,13 +124,16 @@ function Read-Marker([string]$path) {
     } catch { return $null }
 }
 
-function Write-Marker([string]$path, [string]$g, [bool]$owned, [string]$beVersion, [string]$doorstop) {
+function Write-Marker([string]$path, [string]$g, [bool]$owned, [string]$beVersion, [string]$doorstop,
+                      [string]$platform = 'manual', [string]$linkMode = 'junction') {
     $obj = [ordered]@{
         tool          = 'MLGG AutoFarm'
         bepinex       = $beVersion
         doorstop      = $doorstop
         installedAt   = (Get-Date).ToString('yyyy-MM-dd HH:mm:ss')
         gameDir       = $g
+        platform      = $platform
+        linkMode      = $linkMode
         frameworkOwned = $owned
         files         = @($ManifestFiles)
     }
@@ -134,17 +166,288 @@ function Add-ManifestTree([string]$g, [string]$relDir) {
     }
 }
 
-function Find-GameDir {
-    # 1) 从本目录往上找（解压到游戏根目录时，这里是 <game>\AutoFarm）
-    $d = $appDir
-    for ($i = 0; $i -lt 4; $i++) {
-        $d = Split-Path -Parent $d
-        if (-not $d) { break }
-        if (Test-BepInEx6 $d) { return $d }
-        if (Test-GameData $d) { return $d }
-    }
+# ---------------------------------------------------------------- 游戏目录探测
+# Steam 版是 muv_luv_girlsgarden_cl_Data；DMM e 服是 muv_luv_girlsgardenx_cl_Data。
+# 用通配，避免以后再加版本时又认不出来。
+# Steam AppID：Muv-Luv Girls Garden（本机 appmanifest 实测 4789870）。
+$script:SteamAppId = '4789870'
 
-    # 2) 扫所有 Steam 库
+# 我们的插件联接是否已经指向本副本的 bot\dist（复制 AutoFarm 文件夹后这里会指向旧副本）。
+function Test-OurLink([string]$g) {
+    $target = Join-Path $g 'BepInEx\plugins\AutoFarm'
+    $item = Get-Item -LiteralPath $target -Force -ErrorAction SilentlyContinue
+    if (-not $item) { return $false }
+    if ($item.LinkType -ne 'Junction' -and $item.LinkType -ne 'SymbolicLink') { return $false }
+    $t = @($item.Target)[0]
+    if (-not $t) { return $false }
+    # New-Item -ItemType Junction 在某些系统上把目标读成 "Global\E:\..." 或 "\??\E:\..."
+    if ($t -match '^(?:Global|\\\?\?)\\(.+)$') { $t = $Matches[1] }
+    try { $t = (Resolve-Path -LiteralPath $t -ErrorAction Stop).Path } catch { }
+    return ($t.TrimEnd('\') -ieq $dist.TrimEnd('\'))
+}
+
+# 游戏是否正在运行：按 exe 名匹配进程；读不到进程路径（提权运行）时按“在跑”处理。
+# 故意不再打开插件 DLL 做锁探测：那会触发杀软扫描，紧接着删/建联接就可能被拒绝。
+function Test-GameRunning([string]$g) {
+    $exeFile = Get-ChildItem -LiteralPath $g -File -Filter 'muv_luv_girlsgarden*.exe' -ErrorAction SilentlyContinue |
+               Select-Object -First 1
+    if ($exeFile) {
+        $name = [IO.Path]::GetFileNameWithoutExtension($exeFile.Name)
+        foreach ($proc in @(Get-Process -Name $name -ErrorAction SilentlyContinue)) {
+            try {
+                if (-not $proc.Path) { return $true }
+                if ([IO.Path]::GetFullPath($proc.Path) -ieq [IO.Path]::GetFullPath($exeFile.FullName)) {
+                    return $true
+                }
+            } catch { return $true }   # 读不到路径 = 提权进程，保守算在跑
+        }
+    }
+    return $false
+}
+
+# 联接的创建/删除很常见地被瞬时占用（杀软扫描、刚退出的进程、资源管理器）：
+# 重试窗口给到 ~10 秒再报错，别让用户看到一句裸的 "access denied"。
+function Invoke-Retry([scriptblock]$Action, [int]$Attempts = 8) {
+    $last = $null
+    for ($i = 0; $i -lt $Attempts; $i++) {
+        try { & $Action; return $null }
+        catch {
+            $last = $_
+            if ($i -lt $Attempts - 1) {
+                $ms = [int][Math]::Min(2000, 250 * [Math]::Pow(2, $i))
+                Start-Sleep -Milliseconds $ms
+            }
+        }
+    }
+    return $last
+}
+
+# 失败时给出“可能是谁占着”：按 exe 名 + 进程路径两条线索找。
+function Get-GameProcessNames([string]$g) {
+    $root = $g.TrimEnd('\') + '\'
+    $names = New-Object System.Collections.Generic.HashSet[string]
+    $exeFile = Get-ChildItem -LiteralPath $g -File -Filter 'muv_luv_girlsgarden*.exe' -ErrorAction SilentlyContinue |
+               Select-Object -First 1
+    if ($exeFile) {
+        $base = [IO.Path]::GetFileNameWithoutExtension($exeFile.Name)
+        foreach ($p in @(Get-Process -Name $base -ErrorAction SilentlyContinue)) {
+            [void]$names.Add([string]$p.ProcessName)
+        }
+    }
+    foreach ($p in @(Get-Process -ErrorAction SilentlyContinue)) {
+        try {
+            if ($p.Path -and $p.Path.StartsWith($root, 'OrdinalIgnoreCase')) { [void]$names.Add([string]$p.ProcessName) }
+        } catch { }
+    }
+    return @($names)
+}
+
+function Format-OccupiedHint([string]$g) {
+    $names = @(Get-GameProcessNames $g)
+    if ($names.Count -gt 0) { return ('检测到该目录下的进程：' + ($names -join ', ') + '，请先退出它们。') }
+    return '没检测到该目录下的游戏进程，可能是杀软实时扫描或资源管理器占用；稍等几秒重试通常就好。'
+}
+
+# ---------------------------------------------------------------- 删目录联接
+# 只删联接本身（reparse point），绝不跟进目标目录。
+# 三种方式轮着来：.NET Delete() / cmd rmdir（不带 /s）/ 句柄 + FileDispositionInfoEx。
+# 最后一种绕过路径解析，杀软/外壳扩展卡住 rmdir 时通常还能成功。
+$script:LinkNativeReady = $null
+function Initialize-LinkNative {
+    if ($script:LinkNativeReady -ne $null) { return $script:LinkNativeReady }
+    try {
+        Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+
+public static class AfLinkNative
+{
+    [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    private static extern IntPtr CreateFileW(string name, uint access, uint share,
+        IntPtr sa, uint disposition, uint flags, IntPtr template);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool SetFileInformationByHandle(IntPtr handle, int infoClass,
+        ref FILE_DISPOSITION_INFO_EX info, uint size);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool SetFileInformationByHandle(IntPtr handle, int infoClass,
+        ref FILE_DISPOSITION_INFO info, uint size);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool CloseHandle(IntPtr handle);
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct FILE_DISPOSITION_INFO { public byte DeleteFile; }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct FILE_DISPOSITION_INFO_EX { public uint Flags; }
+
+    // 返回 0 = 成功，否则是 Win32 错误码
+    public static int DeleteReparsePoint(string path)
+    {
+        const uint DELETE = 0x00010000;
+        const uint SHARE_ALL = 0x00000007;
+        const uint OPEN_EXISTING = 3;
+        const uint BACKUP_SEMANTICS = 0x02000000;
+        const uint OPEN_REPARSE_POINT = 0x00200000;
+
+        IntPtr h = CreateFileW(path, DELETE, SHARE_ALL, IntPtr.Zero, OPEN_EXISTING,
+            BACKUP_SEMANTICS | OPEN_REPARSE_POINT, IntPtr.Zero);
+        if (h == new IntPtr(-1)) return Marshal.GetLastWin32Error();
+
+        // FILE_DISPOSITION_INFO_EX: DELETE | POSIX 语义 | 忽略只读属性
+        var ex = new FILE_DISPOSITION_INFO_EX();
+        ex.Flags = 0x1 | 0x2 | 0x10;
+        bool ok = SetFileInformationByHandle(h, 21, ref ex, (uint)Marshal.SizeOf(ex));
+        int err = ok ? 0 : Marshal.GetLastWin32Error();
+
+        if (!ok && err == 87)   // 老系统不认 FileDispositionInfoEx：退回普通 disposition
+        {
+            var info = new FILE_DISPOSITION_INFO();
+            info.DeleteFile = 1;
+            ok = SetFileInformationByHandle(h, 4, ref info, (uint)Marshal.SizeOf(info));
+            err = ok ? 0 : Marshal.GetLastWin32Error();
+        }
+        CloseHandle(h);
+        return err;
+    }
+}
+'@ -ErrorAction Stop
+        $script:LinkNativeReady = $true
+    } catch {
+        $script:LinkNativeReady = $false
+    }
+    return $script:LinkNativeReady
+}
+
+function Test-DirWritable([string]$dir) {
+    try {
+        $f = Join-Path $dir ('.autofarm-write-test-' + [guid]::NewGuid().ToString('N'))
+        [IO.File]::WriteAllText($f, 'x')
+        Remove-Item -LiteralPath $f -Force -ErrorAction Stop
+        return $true
+    } catch { return $false }
+}
+
+# 删除失败时把“为什么”说清楚：权限/沙盒、还是联接本身被占。
+function Get-LinkDeleteDiagnosis([string]$gameDir) {
+    $lines = New-Object System.Collections.ArrayList
+    try {
+        $id = [Security.Principal.WindowsIdentity]::GetCurrent()
+        $admin = (New-Object Security.Principal.WindowsPrincipal($id)).IsInRole(
+            [Security.Principal.WindowsBuiltInRole]::Administrator)
+        $adminText = if ($admin) { '是' } else { '否' }
+        [void]$lines.Add(("当前用户：{0}（管理员：{1}）" -f $id.Name, $adminText))
+    } catch { }
+    $writable = Test-DirWritable $gameDir
+    $writeText = if ($writable) { '是' } else { '否' }
+    [void]$lines.Add(("游戏目录可写：{0}" -f $writeText))
+    try { [void]$lines.Add(("进程当前目录：{0}" -f (Get-Location).Path)) } catch { }
+
+    if (-not $writable) {
+        [void]$lines.Add('当前进程对游戏目录没有写权限：多半是从受限终端/沙盒启动，或被安全软件拦截。')
+        [void]$lines.Add('请直接双击 AutoFarmConfigurator.exe（或桌面快捷方式）再试；必要时右键「以管理员身份运行」。')
+    } else {
+        [void]$lines.Add('游戏目录能写，但联接本身被拒绝删除：先退出游戏 / DMM GAME PLAYER，关掉打开该目录的资源管理器窗口；')
+        [void]$lines.Add('安全软件的实时防护也可能拦住，临时加排除或等扫描结束后重试。')
+    }
+    return ($lines -join "`n")
+}
+
+# 成功返回 $null；失败返回最后一次错误（多行）。rounds 轮 × 3 种方式。
+function Remove-DirectoryLink([string]$path, [int]$Rounds = 3) {
+    $item = Get-Item -LiteralPath $path -Force -ErrorAction SilentlyContinue
+    if (-not $item) { return $null }
+    if (-not $item.LinkType) { return "$path 不是目录联接，为安全起见不自动删除。" }
+
+    $errors = New-Object System.Collections.ArrayList
+    for ($round = 0; $round -lt $Rounds; $round++) {
+        # A) DirectoryInfo.Delete()
+        try {
+            $item.Delete()
+            if (-not (Test-Path -LiteralPath $path)) { return $null }
+        } catch { [void]$errors.Add('Delete(): ' + $_.Exception.Message) }
+
+        # B) cmd rmdir（不带 /s：/s 会跟进目标目录）
+        try {
+            $null = & cmd.exe /c "rmdir `"$path`"" 2>&1
+            if (-not (Test-Path -LiteralPath $path)) { return $null }
+        } catch { [void]$errors.Add('rmdir: ' + $_.Exception.Message) }
+
+        # C) 句柄方式
+        if (Initialize-LinkNative) {
+            try {
+                $code = [AfLinkNative]::DeleteReparsePoint($path)
+                if ($code -eq 0 -and -not (Test-Path -LiteralPath $path)) { return $null }
+                [void]$errors.Add(("FileDispositionInfoEx: Win32={0}" -f $code))
+            } catch { [void]$errors.Add('FileDispositionInfoEx: ' + $_.Exception.Message) }
+        }
+
+        # D) 先摘掉 reparse point（变成空目录），再删空目录；fsutil 不需要管理员
+        try {
+            $null = & fsutil.exe reparsepoint delete "$path" 2>&1
+            $still = Get-Item -LiteralPath $path -Force -ErrorAction SilentlyContinue
+            if ($still -and -not $still.LinkType) {
+                [IO.Directory]::Delete($path, $false)
+                if (-not (Test-Path -LiteralPath $path)) { return $null }
+            }
+        } catch { [void]$errors.Add('fsutil: ' + $_.Exception.Message) }
+
+        if ($round -lt $Rounds - 1) {
+            Start-Sleep -Milliseconds ([int](300 * [Math]::Pow(2, $round)))
+        }
+    }
+    return (($errors | Select-Object -Unique) -join "`n")
+}
+
+function Get-GameInfo([string]$p) {
+    if ([string]::IsNullOrWhiteSpace($p)) { return $null }
+    try { $full = (Resolve-Path -LiteralPath $p -ErrorAction Stop).Path } catch { return $null }
+    $data = Get-ChildItem -LiteralPath $full -Directory -Filter 'muv_luv_girlsgarden*_Data' -ErrorAction SilentlyContinue |
+            Select-Object -First 1
+    if (-not $data) { return $null }
+    $exeFile = Get-ChildItem -LiteralPath $full -File -Filter 'muv_luv_girlsgarden*.exe' -ErrorAction SilentlyContinue |
+               Select-Object -First 1
+    return [pscustomobject]@{
+        path    = $full
+        dataDir = $data.Name
+        exe     = if ($exeFile) { $exeFile.FullName } else { $null }
+        bepinex = [bool]((Test-BepInEx6 $full) -or (Test-BepInEx5 $full))
+        linked  = [bool](Test-OurLink $full)
+        running = [bool](Test-GameRunning $full)
+    }
+}
+
+function Get-MarkerGameDir {
+    $m = Read-Marker $marker
+    if ($m -and $m.gameDir) { return [string]$m.gameDir }
+    return ''
+}
+
+function New-Candidate([string]$platform, $info, [string]$source) {
+    $markerDir = Get-MarkerGameDir
+    [pscustomobject]@{
+        platform = $platform
+        path     = $info.path
+        source   = $source
+        dataDir  = $info.dataDir
+        exe      = $info.exe
+        bepinex  = [bool]$info.bepinex
+        linked   = [bool]$info.linked
+        running  = [bool]$info.running
+        marker   = [bool]($markerDir -and ($markerDir -ieq $info.path))
+    }
+}
+
+function Merge-Candidate($list, $seen, $c) {
+    $k = $c.path.ToLower()
+    if ($seen.ContainsKey($k)) { return }
+    $seen[$k] = $true
+    [void]$list.Add($c)
+}
+
+function Get-SteamLibraries {
     $steam = $null
     foreach ($k in @('HKCU:\Software\Valve\Steam', 'HKLM:\SOFTWARE\WOW6432Node\Valve\Steam')) {
         try {
@@ -152,25 +455,121 @@ function Find-GameDir {
             if ($v.SteamPath) { $steam = $v.SteamPath; break }
         } catch { }
     }
-    if (-not $steam) { return $null }
-
-    $libs = @($steam)
+    if (-not $steam) { return @() }
+    $steam = $steam -replace '/', '\'
+    $libs = New-Object System.Collections.ArrayList
+    [void]$libs.Add($steam)
     $vdf = Join-Path $steam 'steamapps\libraryfolders.vdf'
-    if (Test-Path $vdf) {
-        $txt = Get-Content -LiteralPath $vdf -Raw -ErrorAction SilentlyContinue
-        foreach ($m in [regex]::Matches($txt, '"path"\s+"([^"]+)"')) {
-            $libs += $m.Groups[1].Value.Replace('\\', '\')
+    if (Test-Path -LiteralPath $vdf) {
+        try {
+            $txt = [IO.File]::ReadAllText($vdf, [Text.Encoding]::UTF8)
+            foreach ($m in [regex]::Matches($txt, '"path"\s+"([^"]+)"')) {
+                $p = $m.Groups[1].Value.Replace('\\', '\')
+                if ($p -and -not ($libs -contains $p)) { [void]$libs.Add($p) }
+            }
+        } catch { }
+    }
+    return $libs
+}
+
+function Find-SteamGames {
+    $out = New-Object System.Collections.ArrayList
+    foreach ($lib in @(Get-SteamLibraries)) {
+        # vdf 里可能记着已经拔掉的移动盘（如 F:），Join-Path 遇到不存在的盘符会抛异常
+        if (-not (Test-Path -LiteralPath $lib)) { continue }
+        $common = Join-Path $lib 'steamapps\common'
+        if (-not (Test-Path -LiteralPath $common)) { continue }
+        $fromManifest = $false
+        $acf = Join-Path $lib ("steamapps\appmanifest_{0}.acf" -f $script:SteamAppId)
+        if (Test-Path -LiteralPath $acf) {
+            try {
+                # installdir 是日文，5.1 的 Get-Content 默认按 ANSI 读会乱码，必须显式 UTF-8
+                $txt = [IO.File]::ReadAllText($acf, [Text.Encoding]::UTF8)
+                $m = [regex]::Match($txt, '"installdir"\s+"([^"]+)"')
+                if ($m.Success) {
+                    $info = Get-GameInfo (Join-Path $common $m.Groups[1].Value)
+                    if ($info) {
+                        [void]$out.Add((New-Candidate 'steam' $info ('appmanifest:' + $script:SteamAppId)))
+                        $fromManifest = $true
+                    }
+                }
+            } catch { }
+        }
+        if ($fromManifest) { continue }
+        # 兜底：appmanifest 缺失/改名（家庭共享、绿色版、手工移动）时扫这个库
+        foreach ($dir in @(Get-ChildItem -LiteralPath $common -Directory -ErrorAction SilentlyContinue)) {
+            $info = Get-GameInfo $dir.FullName
+            if ($info) { [void]$out.Add((New-Candidate 'steam' $info 'scan:steamapps')) }
         }
     }
+    return $out
+}
 
-    foreach ($lib in $libs) {
-        $common = Join-Path $lib 'steamapps\common'
-        if (-not (Test-Path $common)) { continue }
-        foreach ($dir in Get-ChildItem -LiteralPath $common -Directory -ErrorAction SilentlyContinue) {
-            if (Test-GameData $dir.FullName) { return $dir.FullName }
+function Find-DmmGames {
+    $out = New-Object System.Collections.ArrayList
+    $seen = @{}
+    $cnfs = New-Object System.Collections.ArrayList
+    foreach ($root in @($env:APPDATA, $env:LOCALAPPDATA)) {
+        if (-not $root -or -not (Test-Path -LiteralPath $root)) { continue }
+        # 客户端目录名随版本变（dmmgameplayer5 / DMMGamePlayer…），不写死
+        foreach ($d in @(Get-ChildItem -LiteralPath $root -Directory -ErrorAction SilentlyContinue |
+                         Where-Object { $_.Name -match '^dmm' })) {
+            foreach ($f in @((Join-Path $d.FullName 'dmmgame.cnf'), (Join-Path $d.FullName 'game.cnf'))) {
+                if ((Test-Path -LiteralPath $f) -and -not ($cnfs -contains $f)) { [void]$cnfs.Add($f) }
+            }
         }
+    }
+    foreach ($cnf in $cnfs) {
+        $json = $null
+        try { $json = [IO.File]::ReadAllText($cnf, [Text.Encoding]::UTF8) | ConvertFrom-Json } catch { continue }
+        if (-not $json) { continue }
+        foreach ($c in @($json.contents)) {
+            if (-not $c -or -not $c.detail) { continue }
+            if ($c.productId -notlike 'muv_luv_girlsgarden*') { continue }
+            if ($c.detail.installed -ne $true) { continue }
+            $info = Get-GameInfo ([string]$c.detail.path)
+            if (-not $info) { continue }
+            Merge-Candidate $out $seen (New-Candidate 'dmm' $info ('dmmgame.cnf:' + $c.productId))
+        }
+        # 兜底：默认安装目录（cnf 里没登记时还能找到）
+        if ($json.defaultInstallDir -and (Test-Path -LiteralPath $json.defaultInstallDir)) {
+            foreach ($dir in @(Get-ChildItem -LiteralPath $json.defaultInstallDir -Directory -ErrorAction SilentlyContinue)) {
+                $info = Get-GameInfo $dir.FullName
+                if (-not $info) { continue }
+                Merge-Candidate $out $seen (New-Candidate 'dmm' $info 'scan:defaultInstallDir')
+            }
+        }
+    }
+    return $out
+}
+
+# 工具解压在游戏目录里时，往上找是最可靠的一条（Steam / DMM / e服 都适用）。
+function Find-WalkUpGame {
+    $d = $appDir
+    for ($i = 0; $i -lt 4; $i++) {
+        $d = Split-Path -Parent $d
+        if (-not $d) { break }
+        $info = Get-GameInfo $d
+        if ($info) { return (New-Candidate 'local' $info 'walk-up') }
     }
     return $null
+}
+
+function Find-GameCandidates {
+    $out = New-Object System.Collections.ArrayList
+    $seen = @{}
+    foreach ($c in @(Find-SteamGames)) { Merge-Candidate $out $seen $c }
+    foreach ($c in @(Find-DmmGames))  { Merge-Candidate $out $seen $c }
+
+    $local = Find-WalkUpGame
+    if ($local -and -not $seen.ContainsKey($local.path.ToLower())) {
+        [void]$out.Add($local)
+    }
+    # preferred：工具就放在这个游戏目录里，双击安装时就该装它，不用再问
+    return [pscustomobject]@{
+        candidates = $out
+        preferred  = if ($local) { $local.path } else { '' }
+    }
 }
 
 function Get-PatchInfo([string]$g) {
@@ -281,38 +680,108 @@ function Install-BepInEx([string]$g) {
     $vfile = Join-Path $bepBundle 'VERSION'
     if (Test-Path $vfile) { $ver = ([System.IO.File]::ReadAllText($vfile)).Trim() }
     $doorstop = Get-DoorstopVersion $g
-    Write-Marker $marker $g $true $ver $doorstop
+    Write-Marker $marker $g $true $ver $doorstop $script:Platform 'junction'
     Write-Host "  已安装 BepInEx $ver（文件清单 $($ManifestFiles.Count) 项，卸载时按清单精确删除）" -ForegroundColor Green
+}
+
+# 目录联接（Junction）只在 NTFS 上可用；取不到卷信息时按支持处理，交给实际建联接时报错。
+function Test-NtfsVolume([string]$path) {
+    try {
+        $root = [IO.Path]::GetPathRoot($path)
+        $letter = $root.Substring(0, 1)
+        $vol = Get-Volume -DriveLetter $letter -ErrorAction Stop
+        return ($vol.FileSystem -eq 'NTFS')
+    } catch { return $true }
 }
 
 # ---------------------------------------------------------------- main
 Write-Host '=== MLGG AutoFarm 安装 ===' -ForegroundColor Cyan
 
 if (-not (Test-Path $dist))  { Fail "安装包不完整：找不到 $dist（请把整个 AutoFarm 文件夹解压出来）" }
-if (-not (Test-Path $exe))   { Fail '安装包不完整：找不到 AutoFarmConfigurator.exe' }
+
+# -Detect：只探测，输出候选，不改动任何文件（配置器用它填充「连接游戏」列表）。
+if ($Detect) {
+    $found = Find-GameCandidates
+    $root = [ordered]@{
+        ok         = $true
+        appDir     = $appDir
+        dist       = $dist
+        preferred  = $found.preferred
+        candidates = @($found.candidates)
+    }
+    if ($Json) { Emit $root } else { $root | ConvertTo-Json -Depth 6 }
+    exit 0
+}
+
+if (-not $NoShortcut -and -not (Test-Path $exe)) { Fail '安装包不完整：找不到 AutoFarmConfigurator.exe' }
 if (-not (Test-Path (Join-Path $dist 'MLGG.AutoFarm.dll'))) { Fail '安装包不完整：bot\dist 里没有 MLGG.AutoFarm.dll' }
 
 $explicitGameDir = [bool]$GameDir
-if (-not $GameDir) { $GameDir = Find-GameDir }
+$found = Find-GameCandidates
 if (-not $GameDir) {
-    Fail @'
+    # 工具就放在某个游戏目录里 → 直接装它（双击 install.bat 的常见情况）
+    if ($found.preferred) {
+        $GameDir = $found.preferred
+    } elseif (@($found.candidates).Count -eq 0) {
+        Fail @'
 找不到游戏目录。请手动指定，例如：
   .\install.bat -GameDir "X:\SteamLibrary\steamapps\common\マブラヴ ガールズガーデン"
-'@
+'@ 13
+    } elseif (@($found.candidates).Count -gt 1) {
+        $lines = (@($found.candidates) | ForEach-Object { '  [{0}] {1}' -f $_.platform, $_.path }) -join "`n"
+        Fail ("检测到多个游戏安装，请用 -GameDir 指定要连接哪一个：`n" + $lines) 16
+    } else {
+        $GameDir = @($found.candidates)[0].path
+    }
 }
 if ($explicitGameDir -and -not (Test-GameData $GameDir)) {
-    Fail "你指定的目录里没有 muv_luv_girlsgarden*_Data：$GameDir（不是这个游戏的根目录？）"
+    Fail "你指定的目录里没有 muv_luv_girlsgarden*_Data：$GameDir（不是这个游戏的根目录？）" 13
 }
 if (-not (Test-GameData $GameDir)) {
     Write-Host "  注意：$GameDir 里没看到 muv_luv_girlsgarden*_Data，请确认没选错目录" -ForegroundColor Yellow
 }
 # 统一成绝对路径：清单里的相对路径、联接目标都依赖它
-$GameDir = (Resolve-Path -LiteralPath $GameDir).Path
+try { $GameDir = (Resolve-Path -LiteralPath $GameDir -ErrorAction Stop).Path }
+catch { Fail "游戏目录不存在或不可访问：$GameDir" 13 }
+# 平台只用来写安装记录（steam / dmm / local / manual），认不出就是手输的 e服
+foreach ($c in @($found.candidates)) {
+    if ($c.path -ieq $GameDir) { $script:Platform = $c.platform; break }
+}
 Write-Host "游戏目录：$GameDir" -ForegroundColor Green
+
+# 游戏运行时 DLL/联接被占用，装到一半会留下半新半旧的文件，直接拒绝。
+if (Test-GameRunning $GameDir) {
+    Fail "游戏正在运行：$GameDir`n请先退出游戏，再安装 / 修复联接。" 10
+}
+
+# ---------------------------------------------------------------- 只删联接
+# 「删除联接」：只移除 BepInEx\plugins\AutoFarm，保留 bot\dist、config.json、rules.txt、BepInEx。
+if ($RemoveLink) {
+    Step '删除联接'
+    $link = Join-Path $GameDir 'BepInEx\plugins\AutoFarm'
+    $item = Get-Item -LiteralPath $link -Force -ErrorAction SilentlyContinue
+    if (-not $item) {
+        Write-Host "  没有找到联接（可能已经删过了）：$link" -ForegroundColor Yellow
+        Emit @{ type = 'done'; mode = 'remove-link'; gameDir = $GameDir; removed = $false }
+        exit 0
+    }
+    if (-not $item.LinkType) {
+        Fail ("$link 不是目录联接（可能是手动复制的），为安全起见不自动删除。`n请确认后自己删掉这个目录。") 17
+    }
+    $oldTarget = ($item.Target -join ';')
+    $delErr = Remove-DirectoryLink $link
+    if ($delErr) {
+        Fail ("联接删不掉：$link`n$(Format-OccupiedHint $GameDir)`n$(Get-LinkDeleteDiagnosis $GameDir)`n技术细节：`n$delErr`n如果还失败，可以在资源管理器里右键删除这个目录联接。") 17
+    }
+    Write-Host "  已删除联接：$link" -ForegroundColor Green
+    Write-Host "  原指向：$oldTarget（bot\dist、config.json、rules.txt 都没有动）" -ForegroundColor DarkGray
+    Emit @{ type = 'done'; mode = 'remove-link'; gameDir = $GameDir; removed = $true; target = $oldTarget }
+    exit 0
+}
 
 # 已有安装记录：保留“这个 BepInEx 是不是我们装的”这一所有权信息
 $oldMarker = Read-Marker $marker
-if ($oldMarker -and $oldMarker.gameDir -and $oldMarker.gameDir -ne $GameDir) {
+if ($oldMarker -and $oldMarker.gameDir -and ($oldMarker.gameDir -ine $GameDir)) {
     Write-Host ''
     Write-Host '  注意：这个 AutoFarm 之前已经安装到另一个游戏目录：' -ForegroundColor Yellow
     Write-Host "    $($oldMarker.gameDir)" -ForegroundColor Yellow
@@ -365,7 +834,7 @@ if ($beExisted) {
             $ManifestFiles.Clear()
             foreach ($it in $oldMarker.files) { [void]$ManifestFiles.Add($it) }
         }
-        Write-Marker $marker $GameDir $owned $beVersion $doorstop
+        Write-Marker $marker $GameDir $owned $beVersion $doorstop $script:Platform 'junction'
     }
 } elseif (Test-BepInEx5 $GameDir) {
     Fail @'
@@ -408,23 +877,41 @@ if ($DryRun) {
     if (-not $NoShortcut) { Write-Host '  [DryRun] 将创建桌面快捷方式' -ForegroundColor Yellow }
     Write-Host ''
     Write-Host '[DryRun] 检查完成，没有改动任何文件。' -ForegroundColor Cyan
+    Emit @{ type = 'done'; gameDir = $GameDir; platform = $script:Platform; mode = 'dry-run' }
     return
+}
+
+# 目录联接只支持 NTFS；e服放在 exFAT/移动盘时这里会失败，给明确提示而不是一句 "New-Item 失败"。
+if (-not (Test-NtfsVolume $GameDir)) {
+    Fail @"
+游戏目录所在磁盘不是 NTFS，无法建立目录联接：$GameDir
+（e服放在 exFAT/移动硬盘或网络盘时常见）
+请把游戏和 AutoFarm 都放到 NTFS 分区，或手动把 bot\dist 复制到 BepInEx\plugins\AutoFarm。
+"@ 15
 }
 
 if (-not (Test-Path $plugins)) { New-Item -ItemType Directory -Path $plugins -Force | Out-Null }
 if ($existing) {
     if ($existing.LinkType) {
-        $existing.Delete()
+        # 刚退出的游戏/扫描中的杀软会短暂占着联接：换几种删除方式并重试，别直接抛 access denied。
+        $delErr = Remove-DirectoryLink $target
+        if ($delErr) {
+            Fail ("旧联接删不掉：$target`n$(Format-OccupiedHint $GameDir)`n$(Get-LinkDeleteDiagnosis $GameDir)`n技术细节：`n$delErr`n可以先用「删除联接」重试，或稍后再安装。") 17
+        }
     } else {
         $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
         Rename-Item -LiteralPath $target -NewName "AutoFarm.autofarm-bak-$stamp"
     }
     if (Get-Item -LiteralPath $target -Force -ErrorAction SilentlyContinue) {
-        Fail "旧的 AutoFarm 目录删不掉（可能有程序正在占用）：$target"
+        Fail "旧的 AutoFarm 目录删不掉（可能有程序正在占用）：$target" 17
     }
 }
 
-New-Item -ItemType Junction -Path $target -Target $dist | Out-Null
+# 删除成功后名字可能还处于“删除挂起”，立刻创建会同名冲突；重试即可。
+$createErr = Invoke-Retry { New-Item -ItemType Junction -Path $target -Target $dist -ErrorAction Stop | Out-Null }
+if ($createErr) {
+    Fail ("建立目录联接失败：$target`n$($createErr.Exception.Message)`n$(Format-OccupiedHint $GameDir)`n已自动重试 5 次；仍失败可以稍后再点一次安装。") 15
+}
 if (-not (Test-Path (Join-Path $target 'logic.lua'))) { Fail "建立联接后校验失败：$target 里看不到 logic.lua" }
 Write-Host "  已建立目录联接：$target" -ForegroundColor Green
 if ($beExisted) {
@@ -459,3 +946,5 @@ Write-Host '  1. 启动游戏（Steam / DMM / 免安装启动器都可以），�
 Write-Host '  2. 打开「AutoFarm 配置器」，选择副本后点「开始」；'
 Write-Host '  3. 规则 rules.txt、配置 config.json 都支持游戏内热改，无需重启。'
 Write-Host '  4. 多版本/汉化：配置器底部「文本」选自动即可；要补词看 bot\dist\textmap\README.md。' -ForegroundColor DarkGray
+
+Emit @{ type = 'done'; gameDir = $GameDir; platform = $script:Platform; mode = 'junction' }

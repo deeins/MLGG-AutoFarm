@@ -1,7 +1,7 @@
 -- ============================================================
 -- 自动生成：请勿直接编辑这个文件（dist/logic.lua）
 -- 源文件：bot/scripts/  合成顺序：build_order.txt
--- 生成时间：2026-12-12 17:56:25
+-- 生成时间：2026-12-13 18:41:11
 -- ============================================================
 
 -- ===== shared/00_boot.lua =====
@@ -365,7 +365,20 @@ local function select_by_scrollbar(want)
     local _, max0 = visible_range()
 
     local top = (max0 > 0) and max0 or MAX_AREA
-    local v = (top - want) / (top - 1)
+    -- 目标超过 200（或超过当前可见最大）时，先滚到顶部读真实最大层级，
+    -- 再用它当分母。200 只是旧版本的上限假设，不能直接拿来推 200+ 区域。
+    if want > MAX_AREA or (max0 > 0 and want > max0) then
+        scrollbar(DIALOG, 0)   -- 这个界面的 0 = 顶部（201→1 时 1 = 底部已验证）
+        wait(0.5)
+        local _, top_now = visible_range()
+        if top_now > top then top = top_now end
+        if top < want then
+            log(string.format("目标 %d 高于区域列表最大 %d，放弃（不漂移）", want, top))
+            return false
+        end
+        log(string.format("检测到区域列表顶部=%d（目标 %d）", top, want))
+    end
+    local v = (top - want) / math.max(1, top - 1)
     if v < 0 then v = 0 end
     if v > 1 then v = 1 end
     log(string.format("目标 %d → v=%.3f（顶部=%d）", want, v, top))
@@ -612,6 +625,16 @@ local SHOP_ALIASES = {
     ["Artifact-DEF"] = "圣遗物【防御力】",
     ["Artifact-AS"] = "圣遗物【行动速度】",
     ["Artifact-CRT"] = "圣遗物【暴击率】",
+    -- 圣遗物结晶（201 层起追加；日文/英文客户端兜底）
+    ["アーティファクト結晶【HP】"] = "圣遗物结晶【HP】",
+    ["アーティファクト結晶【攻撃力】"] = "圣遗物结晶【攻击力】",
+    ["アーティファクト結晶【防御力】"] = "圣遗物结晶【防御力】",
+    ["Artifact Crystal [HP]"] = "圣遗物结晶【HP】",
+    ["Artifact Crystal [Attack]"] = "圣遗物结晶【攻击力】",
+    ["Artifact Crystal [Defense]"] = "圣遗物结晶【防御力】",
+    ["Artifact Crystal-HP"] = "圣遗物结晶【HP】",
+    ["Artifact Crystal-ATK"] = "圣遗物结晶【攻击力】",
+    ["Artifact Crystal-DEF"] = "圣遗物结晶【防御力】",
     -- 每日技能报告
     ["AggressiveSkillReportI"] = "勇猛技能报告I",
     ["CuteSkillReportI"] = "可爱技能报告I",
@@ -653,6 +676,7 @@ local function canon_shop_name(name)
     -- 商店 MasterData 偶尔仍是繁體：先做最小的术语转换，再走别名/包含匹配
     n = n:gsub("報告", "报告")
         :gsub("聖遺物", "圣遗物")
+        :gsub("結晶", "结晶")
         :gsub("攻擊", "攻击")
         :gsub("防禦", "防御")
         :gsub("行動速度", "行动速度")
@@ -1027,7 +1051,7 @@ local function buy_daily(sub, rows, variant)
             total = total + buy_times(x.name, variant, n)
             mark_done(x.name)
         end
-        if ore_now() == 0 then break end
+        if ore_now() <= 0 then break end
     end
     -- 每日商品：当天可购买次数买完就算完成
     SHOP_TRACK["daily:" .. tostring(sub.name)] = { met = (avail - total) <= 0 }
@@ -1072,71 +1096,12 @@ local function buy_sub(catKey, sub, rows, variant, page_key)
             -- 商店里没有这个商品（没解锁 / 换期了）：不计入目标，避免永远刷不完
             SHOP_TRACK[track_key] = { skip = true }
         end
-        if ore_now() == 0 then break end
+        if ore_now() <= 0 then break end
     end
     return total
 end
 
--- 矿已用尽时只读扫描还没处理过的页：记录等级/目标，避免目标汇总显示 (?/?)，
--- 也让“连续无进展”判断基于真实状态（例如采掘页已满，只是这轮没轮到它）。
-local function scan_remaining_pages(cfg)
-    local scanned = 0
-    for _, cat in ipairs(cfg) do
-        if TAB[cat.key] and cat.key ~= "daily" then
-            local variant = VARIANT[cat.key]
-            for si, sub in ipairs(cat.subs) do
-                local page_key = cat.key .. ":" .. si
-                if sub.enabled and not SHOP_CACHE.pages[page_key] then
-                    local known = false
-                    for _, it in ipairs(sub.items) do
-                        if it.enabled and SHOP_TRACK[page_key .. ":" .. tostring(it.name)] then
-                            known = true
-                            break
-                        end
-                    end
-                    if not known then
-                        click(TAB[cat.key])
-                        wait(0.4)
-                        click("CategoryButton ScrollView/Content/" .. (si - 1))
-                        wait(0.4)
-                        local rows = wait_rows(variant, 2.0)
-                        if #rows > 0 then
-                            scanned = scanned + 1
-                            local all_maxed = true
-                            for _, row in ipairs(rows) do
-                                if not row_is_maxed(row) then all_maxed = false; break end
-                            end
-                            for _, it in ipairs(sub.items) do
-                                if it.enabled then
-                                    local key = page_key .. ":" .. tostring(it.name)
-                                    local row = row_by_name(rows, it.name)
-                                    if row then
-                                        local target = it.max and row.cap or it.target
-                                        if not target or target <= 0 then target = row.cap end
-                                        local cur = row.value
-                                        record_level(key, row.maxed and row.cap or cur)
-                                        if target and target > 0 then
-                                            SHOP_TRACK[key] = {
-                                                target = target, cur = cur,
-                                                met = row_is_maxed(row) or (cur >= 0 and cur >= target),
-                                            }
-                                        else
-                                            SHOP_TRACK[key] = { skip = true }
-                                        end
-                                    else
-                                        SHOP_TRACK[key] = { skip = true }
-                                    end
-                                end
-                            end
-                            if all_maxed then SHOP_CACHE.pages[page_key] = true end
-                        end
-                    end
-                end
-            end
-        end
-    end
-    if scanned > 0 then log(string.format("矿已用尽：只读扫描 %d 页，已记录目标状态", scanned)) end
-end
+-- 单页处理完配置目标后，把该页剩余未满商品也买掉。
 -- 这样不需要第二轮 spend_rest / spend_all_rest 反复翻页。
 local function buy_page_rest(rows, variant)
     local total = 0
@@ -1202,7 +1167,7 @@ local function spend_rest(cfg)
                                 end
                             end
                         end
-                        if ore_now() == 0 then return total end
+                        if ore_now() <= 0 then return total end
                     end
                 end
             end
@@ -1445,10 +1410,19 @@ end
 --     · 全达成        → 停止
 --     · 连续 3 轮没进展 → 停止（防止目标不可达时永远刷）
 --     · 达到 loops 上限 → 停止（loops 作为安全上限保留）
+--   loops_mode = 目标完成（不设上限） 时：
+--     · 全达成        → 停止
+--     · 不再看连续无进展，也不看 loops 上限
+--     · 只适合「只打得过第一场、靠每轮矿慢慢提升」这种长线刷法，手动停止
 -- ============================================================
 local function loops_until_done()
     local mode = param and param("loops_mode") or ""
     return mode ~= "" and mode:find("目标", 1, true) ~= nil
+end
+
+local function loops_no_limit()
+    local mode = param and param("loops_mode") or ""
+    return mode:find("不设上限", 1, true) ~= nil or mode:find("无上限", 1, true) ~= nil
 end
 
 -- 汇总目标完成情况：all_done, 已达成数, 总数, 未达成明细
@@ -1525,9 +1499,22 @@ local function finish_shop(why)
             log("目标完成模式：没有可统计的目标，回退到固定次数逻辑")
         elseif all_done then
             stop_msg = string.format("%s；目标全部完成（%d/%d）", why, doneN, totalN)
+        elseif loops_no_limit() then
+            -- 不设上限：不看连续无进展，也不看 loops。
+            -- 只打得过第一场时，每轮矿可能只够升几级，甚至连续几轮都看不到进度；
+            -- 这时候停下来就违背了「靠第一场的矿慢慢提升」的用法。
+            local miss = table.concat(missing, "、")
+            continue_tr = string.format("目标 %d/%d（不设上限），继续刷取；未完成：%s",
+                doneN, totalN, miss)
         else
             local sig = shop_progress_sig()
-            if SHOP_PROGRESS.last == nil or sig > SHOP_PROGRESS.last then
+            local ore_empty = (ore_now() <= 0)
+            if ore_empty then
+                -- 矿见底直接离开时，剩余页没读，不能把“没数据”算成“没进展”；
+                -- 清零 stall，下一轮攒矿再判定，避免重新引入误停。
+                SHOP_PROGRESS.last = sig
+                SHOP_PROGRESS.stall = 0
+            elseif SHOP_PROGRESS.last == nil or sig > SHOP_PROGRESS.last then
                 SHOP_PROGRESS.last = sig
                 SHOP_PROGRESS.stall = 0
             else
@@ -1564,7 +1551,7 @@ local function finish_shop(why)
     end
     local left = leave_shop_checked("end",
         final_stop and function() stop_once(final_stop) end or nil,
-        ore_now() ~= 0)
+        ore_now() > 0)
 
     if final_stop then
         if left then
@@ -1619,6 +1606,13 @@ function shop()
     ensure_multiplier(1)
     wait(0.6)
 
+    -- 右上角已经没钱：不再翻页找可买商品，直接提交离开。
+    if ore_now() <= 0 then
+        log("矿=0，直接离开商店")
+        finish_shop("矿已用尽")
+        return
+    end
+
     local bought = 0
     SHOP_UNRESOLVED = false
     SHOP_PAGES_SEEN = 0
@@ -1661,6 +1655,12 @@ function shop()
                         if #rows > 0 then
                             local page_bought = buy_sub(cat.key, sub, rows, variant, page_key)
                             bought = bought + page_bought
+                            -- 矿已经见底：不再解析本页/切后续页签，直接提交离开。
+                            -- 右上角显示没钱时继续翻页/找可买商品只会拖慢。
+                            if ore_now() <= 0 then
+                                finish_shop("矿已用尽")
+                                return
+                            end
                             -- 这一页买过东西时先让升级动画播完，再读页状态/切下一个页签。
                             -- 之前去掉固定 wait(0.5) 后，解析和下一次点击会卡在动画中间，
                             -- 表现就是升级动画“卡一下”。
@@ -1675,12 +1675,6 @@ function shop()
                         else
                             SHOP_UNRESOLVED = true
                             log(string.format("%s/%s 没读到商品行，不能判定完成", cat.key, sub.name))
-                        end
-                        if ore_now() == 0 then
-                            -- 别直接走：剩余页还没读，目标汇总会出现 (?/?)。
-                            scan_remaining_pages(cfg)
-                            finish_shop("矿已用尽")
-                            return
                         end
                     end
                 end
@@ -1719,7 +1713,7 @@ function shop()
         end
         local left_shop = leave_shop_checked("end",
             function() stop_once(msg .. "，已点「结束」退出商店") end,
-            ore_now() ~= 0)
+            ore_now() > 0)
         if left_shop then
             stop_once(msg .. "，已点「结束」退出商店")
         else
@@ -1874,6 +1868,8 @@ local MAZE = {
     heal_healthy_mult = 0.5,     -- 满血时回复类评分倍率（只保留最大HP等副价值）
     helper_skip_score = 150,     -- 候选分 < 此值算「明显弱」（仅在满员+近满血时跳过）
     helper_replace_margin = 0,   -- 满员+近满血时，候选 core 必须 > 最弱成员 core + 此值才换
+    helper_own_fallback = false, -- 支援卡编入失败时是否改用未编队自有角色（卡索引可能错位，默认关）
+    helper_same_mid_penalty = 15, -- 同 master 已在队里时每个同名成员的软惩罚（不是硬禁止）
     formation_replace_margin = 0, -- 编队界面：同位置可用角色 priority 必须 > 当前成员 + 此值才替换
     -- 已废弃：风险战现在由 choose_route 按队伍血量动态评分，不再看区域
     risky_hard = false,
@@ -5541,6 +5537,10 @@ local function place_support(mid, target_pos, char_id)
     end
     local slots = read_party_slots()
     if #slots == 0 then slots = helper_party_slots() end
+    local same_mid_slots = {}
+    for _, s in ipairs(slots) do
+        if s.exists and (s.mid or 0) == mid then same_mid_slots[#same_mid_slots + 1] = s end
+    end
     -- 同一次编入里 available_dump 只读一次，后面所有查询共用。
     local avail_txt = read_available_dump()
     -- 支援卡明细：用于区分同 master 的多张卡（稀有度/等级不同）。
@@ -5653,6 +5653,39 @@ local function place_support(mid, target_pos, char_id)
         tr("外援：支援卡映射 mid=%s rarity=%s lv=%s -> index=%s",
             tostring(mid), tostring(cand_rarity), tostring(cand_level), tostring(detail_idx))
     end
+
+    -- 同名角色映射：依次选中编队里同 master 的槽，读 formation_selection 的 card=，
+    -- 建立 slot → 仓库/面板卡 index 的映射。这样能判断“候选卡是不是已经在某个槽里”，
+    -- 而不是只按 mid 硬判重（同名不同实例应该允许）。
+    local slot_card_map = {}
+    if #same_mid_slots > 0 and formation_select_slot and formation_selection then
+        for _, s in ipairs(same_mid_slots) do
+            local rs = formation_select_slot(s.pos)
+            wait(0.2)
+            local ok, txt = pcall(formation_selection)
+            if ok then
+                local c = tonumber(tostring(txt):match("card=(%-?%d+)"))
+                local sl = tonumber(tostring(txt):match("slot=(%-?%d+)"))
+                if c and c >= 0 and (not sl or sl == s.pos) then
+                    slot_card_map[s.pos] = c
+                    tr("外援：同名映射 slot=%s(mid=%s) -> card=%s",
+                        tostring(s.pos), tostring(s.mid), tostring(c))
+                else
+                    tr("外援：同名映射 slot=%s 读不到选中卡（%s）", tostring(s.pos), tostring(rs))
+                end
+            end
+        end
+    end
+    if support_idx and next(slot_card_map) then
+        for pos, card in pairs(slot_card_map) do
+            if card == support_idx then
+                tr("外援：候选卡 index=%s 已编入槽 %s（同名映射），放弃重复实例",
+                    tostring(support_idx), tostring(pos))
+                S.helper_skipped = true
+                return false, "same card instance already in party"
+            end
+        end
+    end
     -- formation_selection 会遍历卡片；这次编入只读一次，后面复用。
     local sel_txt = nil
     if formation_selection then
@@ -5757,7 +5790,9 @@ local function place_support(mid, target_pos, char_id)
             tostring(plan.gain or "-"))
     elseif plan then
         -- 支援卡不可用/同实例被过滤时，从当前“未编队”的自有角色里补一个。
-        if external then
+        -- 卡索引可能因同名支援卡错位，默认关闭；需要时在配置里打开
+        -- helper_own_fallback。
+        if MAZE.helper_own_fallback and external then
             local bench = own_bench_candidates(slots, avail_txt)
             local best_b, best_s = nil, -1e9
             for _, b in ipairs(bench) do
@@ -5916,18 +5951,25 @@ local function place_support(mid, target_pos, char_id)
         end
     end
     -- 点卡后轮询槽位（旧版固定等 1.2s 再读）：通常 0.3~0.8s 就能确认。
+    -- 注意：同名角色的 canonical char_id 可能相同，不能全表看到第一个匹配就当成功；
+    -- 先确认「目标槽」的 mid 是否变成候选，再谈 actual_pos。
+    local function slot_at(list, pos)
+        for _, s in ipairs(list) do if s.pos == pos then return s end end
+        return nil
+    end
+    local function target_hit(list)
+        local s = slot_at(list, target_pos)
+        if not s or not s.exists then return false end
+        if s.mid ~= mid then return false end
+        if (char_id or 0) > 0 and valid_char_id(s.char_id) and s.char_id ~= char_id then
+            return false
+        end
+        return true
+    end
     local after = {}
     for _ = 1, 10 do
         after = read_party_slots()
-        local hit = false
-        for _, s in ipairs(after) do
-            if (char_id or 0) > 0 then
-                if (s.char_id or 0) == char_id then hit = true end
-            elseif s.mid == mid then
-                hit = true
-            end
-        end
-        if hit then break end
+        if target_hit(after) then break end
         wait(0.25)
     end
     local ad = {}
@@ -5939,11 +5981,12 @@ local function place_support(mid, target_pos, char_id)
     if #ad > 0 then tr("外援：编入后槽位 %s", table.concat(ad, " ")) end
 
     local actual_pos = nil
-    for _, s in ipairs(after) do
-        if (char_id or 0) > 0 then
-            if (s.char_id or 0) == char_id then actual_pos = s.pos end
-        elseif s.mid == mid then
-            actual_pos = s.pos
+    if target_hit(after) then
+        actual_pos = target_pos
+    else
+        -- 目标槽没中：全表找一下，仅用于日志诊断
+        for _, s in ipairs(after) do
+            if s.exists and s.mid == mid then actual_pos = s.pos end
         end
     end
     if actual_pos == target_pos then
@@ -6166,6 +6209,16 @@ local function team_candidate_dup(c, slots)
     end
 end
 
+-- 同 master 已在队里时给候选一个软惩罚：不是禁止同名，而是要求它明显更强，
+-- 避免无脑往队里堆三只一样的；同名但确实强得多的仍然安排。
+local function same_mid_penalty(c, slots)
+    local n = 0
+    for _, s in ipairs(slots or {}) do
+        if s.exists and c.mid and s.mid == c.mid then n = n + 1 end
+    end
+    return n * (tonumber(MAZE.helper_same_mid_penalty) or 15)
+end
+
 -- 统一的编队/支援计划：select / fill / replace / skip。
 -- 差异由 opts 补：allow_fill / allow_replace / margin。
 team_plan = function(cands, slots, opts)
@@ -6179,7 +6232,7 @@ team_plan = function(cands, slots, opts)
     local best_c, best_v
     for _, c in ipairs(cands or {}) do
         if candidate_allowed(c) and not team_candidate_dup(c, slots) then
-            local v = helper_dump_score(c)
+            local v = helper_dump_score(c) - same_mid_penalty(c, slots)
             if not best_v or v > best_v then best_c, best_v = c, v end
         end
     end
@@ -6226,7 +6279,7 @@ team_plan = function(cands, slots, opts)
                 local side = slot_side(s.pos)
                 for _, c in ipairs(cands) do
                     if candidate_allowed(c) and not team_candidate_dup(c, slots) then
-                        local p = available_priority(c, side)
+                        local p = available_priority(c, side) - same_mid_penalty(c, slots)
                         if not best_p or p > best_p then
                             best_slot, best_c2, best_p = s, c, p
                         end

@@ -53,6 +53,16 @@ local SHOP_ALIASES = {
     ["Artifact-DEF"] = "圣遗物【防御力】",
     ["Artifact-AS"] = "圣遗物【行动速度】",
     ["Artifact-CRT"] = "圣遗物【暴击率】",
+    -- 圣遗物结晶（201 层起追加；日文/英文客户端兜底）
+    ["アーティファクト結晶【HP】"] = "圣遗物结晶【HP】",
+    ["アーティファクト結晶【攻撃力】"] = "圣遗物结晶【攻击力】",
+    ["アーティファクト結晶【防御力】"] = "圣遗物结晶【防御力】",
+    ["Artifact Crystal [HP]"] = "圣遗物结晶【HP】",
+    ["Artifact Crystal [Attack]"] = "圣遗物结晶【攻击力】",
+    ["Artifact Crystal [Defense]"] = "圣遗物结晶【防御力】",
+    ["Artifact Crystal-HP"] = "圣遗物结晶【HP】",
+    ["Artifact Crystal-ATK"] = "圣遗物结晶【攻击力】",
+    ["Artifact Crystal-DEF"] = "圣遗物结晶【防御力】",
     -- 每日技能报告
     ["AggressiveSkillReportI"] = "勇猛技能报告I",
     ["CuteSkillReportI"] = "可爱技能报告I",
@@ -94,6 +104,7 @@ local function canon_shop_name(name)
     -- 商店 MasterData 偶尔仍是繁體：先做最小的术语转换，再走别名/包含匹配
     n = n:gsub("報告", "报告")
         :gsub("聖遺物", "圣遗物")
+        :gsub("結晶", "结晶")
         :gsub("攻擊", "攻击")
         :gsub("防禦", "防御")
         :gsub("行動速度", "行动速度")
@@ -468,7 +479,7 @@ local function buy_daily(sub, rows, variant)
             total = total + buy_times(x.name, variant, n)
             mark_done(x.name)
         end
-        if ore_now() == 0 then break end
+        if ore_now() <= 0 then break end
     end
     -- 每日商品：当天可购买次数买完就算完成
     SHOP_TRACK["daily:" .. tostring(sub.name)] = { met = (avail - total) <= 0 }
@@ -513,71 +524,12 @@ local function buy_sub(catKey, sub, rows, variant, page_key)
             -- 商店里没有这个商品（没解锁 / 换期了）：不计入目标，避免永远刷不完
             SHOP_TRACK[track_key] = { skip = true }
         end
-        if ore_now() == 0 then break end
+        if ore_now() <= 0 then break end
     end
     return total
 end
 
--- 矿已用尽时只读扫描还没处理过的页：记录等级/目标，避免目标汇总显示 (?/?)，
--- 也让“连续无进展”判断基于真实状态（例如采掘页已满，只是这轮没轮到它）。
-local function scan_remaining_pages(cfg)
-    local scanned = 0
-    for _, cat in ipairs(cfg) do
-        if TAB[cat.key] and cat.key ~= "daily" then
-            local variant = VARIANT[cat.key]
-            for si, sub in ipairs(cat.subs) do
-                local page_key = cat.key .. ":" .. si
-                if sub.enabled and not SHOP_CACHE.pages[page_key] then
-                    local known = false
-                    for _, it in ipairs(sub.items) do
-                        if it.enabled and SHOP_TRACK[page_key .. ":" .. tostring(it.name)] then
-                            known = true
-                            break
-                        end
-                    end
-                    if not known then
-                        click(TAB[cat.key])
-                        wait(0.4)
-                        click("CategoryButton ScrollView/Content/" .. (si - 1))
-                        wait(0.4)
-                        local rows = wait_rows(variant, 2.0)
-                        if #rows > 0 then
-                            scanned = scanned + 1
-                            local all_maxed = true
-                            for _, row in ipairs(rows) do
-                                if not row_is_maxed(row) then all_maxed = false; break end
-                            end
-                            for _, it in ipairs(sub.items) do
-                                if it.enabled then
-                                    local key = page_key .. ":" .. tostring(it.name)
-                                    local row = row_by_name(rows, it.name)
-                                    if row then
-                                        local target = it.max and row.cap or it.target
-                                        if not target or target <= 0 then target = row.cap end
-                                        local cur = row.value
-                                        record_level(key, row.maxed and row.cap or cur)
-                                        if target and target > 0 then
-                                            SHOP_TRACK[key] = {
-                                                target = target, cur = cur,
-                                                met = row_is_maxed(row) or (cur >= 0 and cur >= target),
-                                            }
-                                        else
-                                            SHOP_TRACK[key] = { skip = true }
-                                        end
-                                    else
-                                        SHOP_TRACK[key] = { skip = true }
-                                    end
-                                end
-                            end
-                            if all_maxed then SHOP_CACHE.pages[page_key] = true end
-                        end
-                    end
-                end
-            end
-        end
-    end
-    if scanned > 0 then log(string.format("矿已用尽：只读扫描 %d 页，已记录目标状态", scanned)) end
-end
+-- 单页处理完配置目标后，把该页剩余未满商品也买掉。
 -- 这样不需要第二轮 spend_rest / spend_all_rest 反复翻页。
 local function buy_page_rest(rows, variant)
     local total = 0
@@ -643,7 +595,7 @@ local function spend_rest(cfg)
                                 end
                             end
                         end
-                        if ore_now() == 0 then return total end
+                        if ore_now() <= 0 then return total end
                     end
                 end
             end
@@ -886,10 +838,19 @@ end
 --     · 全达成        → 停止
 --     · 连续 3 轮没进展 → 停止（防止目标不可达时永远刷）
 --     · 达到 loops 上限 → 停止（loops 作为安全上限保留）
+--   loops_mode = 目标完成（不设上限） 时：
+--     · 全达成        → 停止
+--     · 不再看连续无进展，也不看 loops 上限
+--     · 只适合「只打得过第一场、靠每轮矿慢慢提升」这种长线刷法，手动停止
 -- ============================================================
 local function loops_until_done()
     local mode = param and param("loops_mode") or ""
     return mode ~= "" and mode:find("目标", 1, true) ~= nil
+end
+
+local function loops_no_limit()
+    local mode = param and param("loops_mode") or ""
+    return mode:find("不设上限", 1, true) ~= nil or mode:find("无上限", 1, true) ~= nil
 end
 
 -- 汇总目标完成情况：all_done, 已达成数, 总数, 未达成明细
@@ -966,9 +927,22 @@ local function finish_shop(why)
             log("目标完成模式：没有可统计的目标，回退到固定次数逻辑")
         elseif all_done then
             stop_msg = string.format("%s；目标全部完成（%d/%d）", why, doneN, totalN)
+        elseif loops_no_limit() then
+            -- 不设上限：不看连续无进展，也不看 loops。
+            -- 只打得过第一场时，每轮矿可能只够升几级，甚至连续几轮都看不到进度；
+            -- 这时候停下来就违背了「靠第一场的矿慢慢提升」的用法。
+            local miss = table.concat(missing, "、")
+            continue_tr = string.format("目标 %d/%d（不设上限），继续刷取；未完成：%s",
+                doneN, totalN, miss)
         else
             local sig = shop_progress_sig()
-            if SHOP_PROGRESS.last == nil or sig > SHOP_PROGRESS.last then
+            local ore_empty = (ore_now() <= 0)
+            if ore_empty then
+                -- 矿见底直接离开时，剩余页没读，不能把“没数据”算成“没进展”；
+                -- 清零 stall，下一轮攒矿再判定，避免重新引入误停。
+                SHOP_PROGRESS.last = sig
+                SHOP_PROGRESS.stall = 0
+            elseif SHOP_PROGRESS.last == nil or sig > SHOP_PROGRESS.last then
                 SHOP_PROGRESS.last = sig
                 SHOP_PROGRESS.stall = 0
             else
@@ -1005,7 +979,7 @@ local function finish_shop(why)
     end
     local left = leave_shop_checked("end",
         final_stop and function() stop_once(final_stop) end or nil,
-        ore_now() ~= 0)
+        ore_now() > 0)
 
     if final_stop then
         if left then
@@ -1060,6 +1034,13 @@ function shop()
     ensure_multiplier(1)
     wait(0.6)
 
+    -- 右上角已经没钱：不再翻页找可买商品，直接提交离开。
+    if ore_now() <= 0 then
+        log("矿=0，直接离开商店")
+        finish_shop("矿已用尽")
+        return
+    end
+
     local bought = 0
     SHOP_UNRESOLVED = false
     SHOP_PAGES_SEEN = 0
@@ -1102,6 +1083,12 @@ function shop()
                         if #rows > 0 then
                             local page_bought = buy_sub(cat.key, sub, rows, variant, page_key)
                             bought = bought + page_bought
+                            -- 矿已经见底：不再解析本页/切后续页签，直接提交离开。
+                            -- 右上角显示没钱时继续翻页/找可买商品只会拖慢。
+                            if ore_now() <= 0 then
+                                finish_shop("矿已用尽")
+                                return
+                            end
                             -- 这一页买过东西时先让升级动画播完，再读页状态/切下一个页签。
                             -- 之前去掉固定 wait(0.5) 后，解析和下一次点击会卡在动画中间，
                             -- 表现就是升级动画“卡一下”。
@@ -1116,12 +1103,6 @@ function shop()
                         else
                             SHOP_UNRESOLVED = true
                             log(string.format("%s/%s 没读到商品行，不能判定完成", cat.key, sub.name))
-                        end
-                        if ore_now() == 0 then
-                            -- 别直接走：剩余页还没读，目标汇总会出现 (?/?)。
-                            scan_remaining_pages(cfg)
-                            finish_shop("矿已用尽")
-                            return
                         end
                     end
                 end
@@ -1160,7 +1141,7 @@ function shop()
         end
         local left_shop = leave_shop_checked("end",
             function() stop_once(msg .. "，已点「结束」退出商店") end,
-            ore_now() ~= 0)
+            ore_now() > 0)
         if left_shop then
             stop_once(msg .. "，已点「结束」退出商店")
         else

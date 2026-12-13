@@ -100,6 +100,9 @@ namespace MLGG.AutoFarm
                 _shopHandled = false;
                 // 新的一次运行：允许重新做一次社团预取
                 _clubPrefetched = false;
+                // 每次「开始」重置已完成轮数；否则达到循环上限后重新开始，
+                // 配置器还显示旧轮数，商店收尾也会立刻按“已达上限”停下。
+                _loops = 0;
                 // 清掉上一次运行留下的停止原因/提醒，避免 UI 一打开就弹旧内容
                 StopReason = "";
                 StopAt = "";
@@ -967,7 +970,7 @@ namespace MLGG.AutoFarm
                 if (t.Path == null || t.Text == null) continue;
                 if (t.Path.IndexOf("AreaContainer", StringComparison.Ordinal) < 0) continue;
                 var s = ShopScreen.StripTags(t.Text);
-                if (int.TryParse(s, out var v2) && v2 >= 1 && v2 <= 200) return v2;
+                if (int.TryParse(s, out var v2) && v2 >= 1) return v2;
             }
             return -1;
         }
@@ -2107,9 +2110,27 @@ namespace MLGG.AutoFarm
                 var sr = AreaScroll();
                 if (sr != null)
                 {
-                    float p = _areaScrollPos < 0 ? 1f - (200f - want) / 199f : _areaScrollPos;
+                    float p;
+                    if (_areaScrollPos < 0)
+                    {
+                        // 200 只是旧上限的初始猜测；目标 >200 时先到顶，下一轮用真实顶部算。
+                        p = (want > 200) ? 1f : 1f - (200f - want) / 199f;
+                    }
+                    else p = _areaScrollPos;
                     int maxA = rows[0].Area;
                     int minA = rows[rows.Count - 1].Area;
+                    if (want > 200 && p >= 0.999f)
+                    {
+                        if (maxA < want)
+                        {
+                            AutoFarmPlugin.Log2?.LogWarning("area target " + want + " above list max " + maxA + "; pause");
+                            try { File.WriteAllText(Path.Combine(Dir, "pause.txt"), "area target above max " + want + ">" + maxA); } catch { }
+                            _areaVerified = true;
+                            return;
+                        }
+                        // 已到顶：用真实最大层级计算一次精确位置，之后仍走 min/max 微调
+                        p = 1f - (maxA - want) / Mathf.Max(1f, maxA - 1f);
+                    }
                     if (want > maxA) p += 0.15f;
                     else if (want < minA) p -= 0.15f;
                     _areaScrollPos = Mathf.Clamp01(p);

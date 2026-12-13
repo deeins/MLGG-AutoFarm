@@ -19,9 +19,15 @@
                     "label": "刷取模式",
                     "max": 99,
                     "min": 1,
+                    "optionIds": [
+                        "fixed",
+                        "until_done",
+                        "until_goal"
+                    ],
                     "options": [
                         "固定次数",
-                        "目标完成"
+                        "目标完成",
+                        "目标完成（不设上限）"
                     ],
                     "type": "cycle",
                     "value": "目标完成"
@@ -29,7 +35,7 @@
                 {
                     "key": "area",
                     "label": "区域",
-                    "max": 200,
+                    "max": 999,
                     "min": 1,
                     "type": "int",
                     "value": "190"
@@ -39,9 +45,11 @@
                 "artifact": [
                     {
                         "enabled": true,
+                        "id": "artifact.phys",
                         "items": [
                             {
                                 "enabled": true,
+                                "id": "artifact.phys.hp",
                                 "maxLevel": true,
                                 "name": "圣遗物【HP】",
                                 "percent": 100,
@@ -49,6 +57,7 @@
                             },
                             {
                                 "enabled": true,
+                                "id": "artifact.phys.def",
                                 "maxLevel": true,
                                 "name": "圣遗物【防御力】",
                                 "percent": 100,
@@ -56,6 +65,7 @@
                             },
                             {
                                 "enabled": true,
+                                "id": "artifact.phys.atk",
                                 "maxLevel": true,
                                 "name": "圣遗物【攻击力】",
                                 "percent": 100,
@@ -63,6 +73,7 @@
                             },
                             {
                                 "enabled": true,
+                                "id": "artifact.phys.crit",
                                 "maxLevel": true,
                                 "name": "圣遗物【暴击率】",
                                 "percent": 100,
@@ -70,8 +81,33 @@
                             },
                             {
                                 "enabled": true,
+                                "id": "artifact.phys.speed",
                                 "maxLevel": true,
                                 "name": "圣遗物【行动速度】",
+                                "percent": 100,
+                                "targetLevel": 0
+                            },
+                            {
+                                "enabled": true,
+                                "id": "artifact.phys.crystal_hp",
+                                "maxLevel": true,
+                                "name": "圣遗物结晶【HP】",
+                                "percent": 100,
+                                "targetLevel": 0
+                            },
+                            {
+                                "enabled": true,
+                                "id": "artifact.phys.crystal_atk",
+                                "maxLevel": true,
+                                "name": "圣遗物结晶【攻击力】",
+                                "percent": 100,
+                                "targetLevel": 0
+                            },
+                            {
+                                "enabled": true,
+                                "id": "artifact.phys.crystal_def",
+                                "maxLevel": true,
+                                "name": "圣遗物结晶【防御力】",
                                 "percent": 100,
                                 "targetLevel": 0
                             }
@@ -80,9 +116,11 @@
                     },
                     {
                         "enabled": true,
+                        "id": "artifact.en",
                         "items": [
                             {
                                 "enabled": true,
+                                "id": "artifact.en.crit",
                                 "maxLevel": true,
                                 "name": "圣遗物【暴击率】",
                                 "percent": 100,
@@ -90,6 +128,7 @@
                             },
                             {
                                 "enabled": true,
+                                "id": "artifact.en.speed",
                                 "maxLevel": true,
                                 "name": "圣遗物【行动速度】",
                                 "percent": 100,
@@ -97,6 +136,7 @@
                             },
                             {
                                 "enabled": true,
+                                "id": "artifact.en.def",
                                 "maxLevel": true,
                                 "name": "圣遗物【防御力】",
                                 "percent": 100,
@@ -104,6 +144,7 @@
                             },
                             {
                                 "enabled": true,
+                                "id": "artifact.en.atk",
                                 "maxLevel": true,
                                 "name": "圣遗物【攻击力】",
                                 "percent": 100,
@@ -111,8 +152,33 @@
                             },
                             {
                                 "enabled": true,
+                                "id": "artifact.en.hp",
                                 "maxLevel": true,
                                 "name": "圣遗物【HP】",
+                                "percent": 100,
+                                "targetLevel": 0
+                            },
+                            {
+                                "enabled": true,
+                                "id": "artifact.en.crystal_hp",
+                                "maxLevel": true,
+                                "name": "圣遗物结晶【HP】",
+                                "percent": 100,
+                                "targetLevel": 0
+                            },
+                            {
+                                "enabled": true,
+                                "id": "artifact.en.crystal_atk",
+                                "maxLevel": true,
+                                "name": "圣遗物结晶【攻击力】",
+                                "percent": 100,
+                                "targetLevel": 0
+                            },
+                            {
+                                "enabled": true,
+                                "id": "artifact.en.crystal_def",
+                                "maxLevel": true,
+                                "name": "圣遗物结晶【防御力】",
                                 "percent": 100,
                                 "targetLevel": 0
                             }
@@ -121,9 +187,11 @@
                     },
                     {
                         "enabled": true,
+                        "id": "artifact.agile",
                         "items": [
                             {
                                 "enabled": true,
+                                "id": "artifact.agile.crit",
                                 "maxLevel": true,
                                 "name": "圣遗物【暴击率】",
                                 "percent": 100,
@@ -131,6 +199,7 @@
                             },
                             {
                                 "enabled": true,
+                                "id": "artifact.agile.speed",
                                 "maxLevel": true,
                                 "name": "圣遗物【行动速度】",
                                 "percent": 100,
@@ -138,6 +207,7 @@
                             },
                             {
                                 "enabled": true,
+                                "id": "artifact.agile.def",
                                 "maxLevel": true,
                                 "name": "圣遗物【防御力】",
                                 "percent": 100,
@@ -145,6 +215,7 @@
                             },
                             {
                                 "enabled": true,
+                                "id": "artifact.agile.atk",
                                 "maxLevel": true,
                                 "name": "圣遗物【攻击力】",
                                 "percent": 100,
@@ -152,8 +223,33 @@
                             },
                             {
                                 "enabled": true,
+                                "id": "artifact.agile.hp",
                                 "maxLevel": true,
                                 "name": "圣遗物【HP】",
+                                "percent": 100,
+                                "targetLevel": 0
+                            },
+                            {
+                                "enabled": true,
+                                "id": "artifact.agile.crystal_hp",
+                                "maxLevel": true,
+                                "name": "圣遗物结晶【HP】",
+                                "percent": 100,
+                                "targetLevel": 0
+                            },
+                            {
+                                "enabled": true,
+                                "id": "artifact.agile.crystal_atk",
+                                "maxLevel": true,
+                                "name": "圣遗物结晶【攻击力】",
+                                "percent": 100,
+                                "targetLevel": 0
+                            },
+                            {
+                                "enabled": true,
+                                "id": "artifact.agile.crystal_def",
+                                "maxLevel": true,
+                                "name": "圣遗物结晶【防御力】",
                                 "percent": 100,
                                 "targetLevel": 0
                             }
@@ -172,9 +268,11 @@
                     "subcategories": [
                         {
                             "enabled": true,
+                            "id": "daily.report_1",
                             "items": [
                                 {
                                     "enabled": false,
+                                    "id": "daily.report_1.brave",
                                     "maxLevel": false,
                                     "name": "勇猛技能报告I",
                                     "percent": 0,
@@ -182,6 +280,7 @@
                                 },
                                 {
                                     "enabled": true,
+                                    "id": "daily.report_1.cute",
                                     "maxLevel": false,
                                     "name": "可爱技能报告I",
                                     "percent": 100,
@@ -189,6 +288,7 @@
                                 },
                                 {
                                     "enabled": false,
+                                    "id": "daily.report_1.smart",
                                     "maxLevel": false,
                                     "name": "聪慧技能报告Ⅰ",
                                     "percent": 34,
@@ -196,6 +296,7 @@
                                 },
                                 {
                                     "enabled": false,
+                                    "id": "daily.report_1.shy",
                                     "maxLevel": false,
                                     "name": "害羞技能报告I",
                                     "percent": 33,
@@ -203,6 +304,7 @@
                                 },
                                 {
                                     "enabled": false,
+                                    "id": "daily.report_1.comical",
                                     "maxLevel": false,
                                     "name": "逗趣技能报告I",
                                     "percent": 0,
@@ -210,6 +312,7 @@
                                 },
                                 {
                                     "enabled": false,
+                                    "id": "daily.report_1.clever",
                                     "maxLevel": false,
                                     "name": "机敏技能报告Ⅰ",
                                     "percent": 0,
@@ -220,9 +323,11 @@
                         },
                         {
                             "enabled": true,
+                            "id": "daily.report_2",
                             "items": [
                                 {
                                     "enabled": true,
+                                    "id": "daily.report_2.cute",
                                     "maxLevel": false,
                                     "name": "可爱技能报告II",
                                     "percent": 100,
@@ -230,6 +335,7 @@
                                 },
                                 {
                                     "enabled": false,
+                                    "id": "daily.report_2.brave",
                                     "maxLevel": false,
                                     "name": "勇猛技能报告II",
                                     "percent": 34,
@@ -237,6 +343,7 @@
                                 },
                                 {
                                     "enabled": false,
+                                    "id": "daily.report_2.smart",
                                     "maxLevel": false,
                                     "name": "聪慧技能报告Ⅱ",
                                     "percent": 33,
@@ -244,6 +351,7 @@
                                 },
                                 {
                                     "enabled": false,
+                                    "id": "daily.report_2.shy",
                                     "maxLevel": false,
                                     "name": "害羞技能报告II",
                                     "percent": 20,
@@ -251,6 +359,7 @@
                                 },
                                 {
                                     "enabled": false,
+                                    "id": "daily.report_2.clever",
                                     "maxLevel": false,
                                     "name": "机敏技能报告Ⅱ",
                                     "percent": 0,
@@ -258,6 +367,7 @@
                                 },
                                 {
                                     "enabled": false,
+                                    "id": "daily.report_2.comical",
                                     "maxLevel": false,
                                     "name": "逗趣技能报告II",
                                     "percent": 0,
@@ -268,9 +378,11 @@
                         },
                         {
                             "enabled": true,
+                            "id": "daily.disk",
                             "items": [
                                 {
                                     "enabled": true,
+                                    "id": "daily.disk.update",
                                     "maxLevel": false,
                                     "name": "更新盘",
                                     "percent": 100,
@@ -281,9 +393,11 @@
                         },
                         {
                             "enabled": true,
+                            "id": "daily.unit",
                             "items": [
                                 {
                                     "enabled": true,
+                                    "id": "daily.unit.update",
                                     "maxLevel": false,
                                     "name": "更新单元",
                                     "percent": 100,
@@ -301,9 +415,11 @@
                 "equipment": [
                     {
                         "enabled": true,
+                        "id": "equipment.phys",
                         "items": [
                             {
                                 "enabled": true,
+                                "id": "equipment.phys.jet",
                                 "maxLevel": true,
                                 "name": "物理型装备：喷气发动机",
                                 "percent": 100,
@@ -311,6 +427,7 @@
                             },
                             {
                                 "enabled": true,
+                                "id": "equipment.phys.battery",
                                 "maxLevel": true,
                                 "name": "物理型专用电池",
                                 "percent": 100,
@@ -318,6 +435,7 @@
                             },
                             {
                                 "enabled": true,
+                                "id": "equipment.phys.actuator",
                                 "maxLevel": true,
                                 "name": "物理型装备驱动器",
                                 "percent": 100,
@@ -325,6 +443,7 @@
                             },
                             {
                                 "enabled": true,
+                                "id": "equipment.phys.sensor",
                                 "maxLevel": true,
                                 "name": "物理型装备传感器",
                                 "percent": 100,
@@ -335,9 +454,11 @@
                     },
                     {
                         "enabled": true,
+                        "id": "equipment.en",
                         "items": [
                             {
                                 "enabled": true,
+                                "id": "equipment.en.jet",
                                 "maxLevel": true,
                                 "name": "EN型装备：喷气发动机",
                                 "percent": 100,
@@ -345,6 +466,7 @@
                             },
                             {
                                 "enabled": true,
+                                "id": "equipment.en.battery",
                                 "maxLevel": true,
                                 "name": "EN型专用电池",
                                 "percent": 100,
@@ -352,6 +474,7 @@
                             },
                             {
                                 "enabled": true,
+                                "id": "equipment.en.actuator",
                                 "maxLevel": true,
                                 "name": "EN型装备驱动器",
                                 "percent": 100,
@@ -359,6 +482,7 @@
                             },
                             {
                                 "enabled": true,
+                                "id": "equipment.en.sensor",
                                 "maxLevel": true,
                                 "name": "EN型装备传感器",
                                 "percent": 100,
@@ -369,9 +493,11 @@
                     },
                     {
                         "enabled": true,
+                        "id": "equipment.agile",
                         "items": [
                             {
                                 "enabled": true,
+                                "id": "equipment.agile.jet",
                                 "maxLevel": true,
                                 "name": "敏捷型装备：喷气发动机",
                                 "percent": 100,
@@ -379,6 +505,7 @@
                             },
                             {
                                 "enabled": true,
+                                "id": "equipment.agile.battery",
                                 "maxLevel": true,
                                 "name": "敏捷型专用电池",
                                 "percent": 100,
@@ -386,6 +513,7 @@
                             },
                             {
                                 "enabled": true,
+                                "id": "equipment.agile.actuator",
                                 "maxLevel": true,
                                 "name": "敏捷型装备：驱动器",
                                 "percent": 100,
@@ -393,6 +521,7 @@
                             },
                             {
                                 "enabled": true,
+                                "id": "equipment.agile.sensor",
                                 "maxLevel": true,
                                 "name": "敏捷型装备传感器",
                                 "percent": 100,
@@ -405,6 +534,7 @@
                 "mining": [
                     {
                         "enabled": true,
+                        "id": "mining.fund",
                         "maxLevel": true,
                         "name": "采掘效率 (资金)",
                         "percent": 100,
@@ -412,6 +542,7 @@
                     },
                     {
                         "enabled": true,
+                        "id": "mining.tech",
                         "maxLevel": true,
                         "name": "采掘效率 (技术报告)",
                         "percent": 100,
@@ -419,6 +550,7 @@
                     },
                     {
                         "enabled": true,
+                        "id": "mining.training",
                         "maxLevel": true,
                         "name": "采掘效率 (训练报告)",
                         "percent": 100,
@@ -433,11 +565,10 @@
             "enabled": true,
             "id": "battle",
             "name": "战斗副本",
-            "params": [
-            ],
+            "params": [],
             "storyAuto": false
         }
     ],
     "textProfile": "auto",
-    "version": 2
+    "version": 4
 }

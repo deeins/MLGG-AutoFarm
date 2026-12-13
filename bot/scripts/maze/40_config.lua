@@ -70,6 +70,8 @@ local MAZE = {
     heal_healthy_mult = 0.5,     -- 满血时回复类评分倍率（只保留最大HP等副价值）
     helper_skip_score = 150,     -- 候选分 < 此值算「明显弱」（仅在满员+近满血时跳过）
     helper_replace_margin = 0,   -- 满员+近满血时，候选 core 必须 > 最弱成员 core + 此值才换
+    helper_own_fallback = false, -- 支援卡编入失败时是否改用未编队自有角色（卡索引可能错位，默认关）
+    helper_same_mid_penalty = 15, -- 同 master 已在队里时每个同名成员的软惩罚（不是硬禁止）
     formation_replace_margin = 0, -- 编队界面：同位置可用角色 priority 必须 > 当前成员 + 此值才替换
     -- 已废弃：风险战现在由 choose_route 按队伍血量动态评分，不再看区域
     risky_hard = false,

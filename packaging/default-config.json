@@ -21,11 +21,13 @@
                     "min": 1,
                     "optionIds": [
                         "fixed",
-                        "until_done"
+                        "until_done",
+                        "until_goal"
                     ],
                     "options": [
                         "固定次数",
-                        "目标完成"
+                        "目标完成",
+                        "目标完成（不设上限）"
                     ],
                     "type": "cycle",
                     "value": "目标完成"
@@ -33,7 +35,7 @@
                 {
                     "key": "area",
                     "label": "区域",
-                    "max": 200,
+                    "max": 999,
                     "min": 1,
                     "type": "int",
                     "value": "190"
@@ -84,6 +86,30 @@
                                 "name": "圣遗物【行动速度】",
                                 "percent": 100,
                                 "targetLevel": 0
+                            },
+                            {
+                                "enabled": true,
+                                "id": "artifact.phys.crystal_hp",
+                                "maxLevel": true,
+                                "name": "圣遗物结晶【HP】",
+                                "percent": 100,
+                                "targetLevel": 0
+                            },
+                            {
+                                "enabled": true,
+                                "id": "artifact.phys.crystal_atk",
+                                "maxLevel": true,
+                                "name": "圣遗物结晶【攻击力】",
+                                "percent": 100,
+                                "targetLevel": 0
+                            },
+                            {
+                                "enabled": true,
+                                "id": "artifact.phys.crystal_def",
+                                "maxLevel": true,
+                                "name": "圣遗物结晶【防御力】",
+                                "percent": 100,
+                                "targetLevel": 0
                             }
                         ],
                         "name": "物理型"
@@ -131,6 +157,30 @@
                                 "name": "圣遗物【HP】",
                                 "percent": 100,
                                 "targetLevel": 0
+                            },
+                            {
+                                "enabled": true,
+                                "id": "artifact.en.crystal_hp",
+                                "maxLevel": true,
+                                "name": "圣遗物结晶【HP】",
+                                "percent": 100,
+                                "targetLevel": 0
+                            },
+                            {
+                                "enabled": true,
+                                "id": "artifact.en.crystal_atk",
+                                "maxLevel": true,
+                                "name": "圣遗物结晶【攻击力】",
+                                "percent": 100,
+                                "targetLevel": 0
+                            },
+                            {
+                                "enabled": true,
+                                "id": "artifact.en.crystal_def",
+                                "maxLevel": true,
+                                "name": "圣遗物结晶【防御力】",
+                                "percent": 100,
+                                "targetLevel": 0
                             }
                         ],
                         "name": "EN型"
@@ -176,6 +226,30 @@
                                 "id": "artifact.agile.hp",
                                 "maxLevel": true,
                                 "name": "圣遗物【HP】",
+                                "percent": 100,
+                                "targetLevel": 0
+                            },
+                            {
+                                "enabled": true,
+                                "id": "artifact.agile.crystal_hp",
+                                "maxLevel": true,
+                                "name": "圣遗物结晶【HP】",
+                                "percent": 100,
+                                "targetLevel": 0
+                            },
+                            {
+                                "enabled": true,
+                                "id": "artifact.agile.crystal_atk",
+                                "maxLevel": true,
+                                "name": "圣遗物结晶【攻击力】",
+                                "percent": 100,
+                                "targetLevel": 0
+                            },
+                            {
+                                "enabled": true,
+                                "id": "artifact.agile.crystal_def",
+                                "maxLevel": true,
+                                "name": "圣遗物结晶【防御力】",
                                 "percent": 100,
                                 "targetLevel": 0
                             }
@@ -491,11 +565,10 @@
             "enabled": true,
             "id": "battle",
             "name": "战斗副本",
-            "params": [
-            ],
+            "params": [],
             "storyAuto": false
         }
     ],
     "textProfile": "auto",
-    "version": 3
+    "version": 4
 }

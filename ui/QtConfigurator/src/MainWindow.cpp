@@ -1,4 +1,5 @@
 #include "MainWindow.h"
+#include "ConnectDialog.h"
 #include "I18n.h"
 #include "ScoringPage.h"
 
@@ -132,6 +133,8 @@ QString paramOptionLabel(const QString &paramKey, const QString &value)
             return QCoreApplication::translate("MainWindow", "固定次数");
         if (value == QStringLiteral("目标完成"))
             return QCoreApplication::translate("MainWindow", "目标完成");
+        if (value == QStringLiteral("目标完成（不设上限）"))
+            return QCoreApplication::translate("MainWindow", "目标完成（不设上限）");
     }
     return value;
 }
@@ -422,8 +425,11 @@ void MainWindow::buildUi()
     tb->addWidget(m_title);
     tb->addStretch();
 
-    m_statusPill = new QLabel(tr("● 未连接"), titleBar);
+    m_statusPill = new QPushButton(tr("● 未连接"), titleBar);
     m_statusPill->setObjectName("StatusPill");
+    m_statusPill->setCursor(Qt::PointingHandCursor);
+    m_statusPill->setToolTip(tr("点击安装 / 连接游戏"));
+    connect(m_statusPill, &QPushButton::clicked, this, &MainWindow::openConnectDialog);
     tb->addWidget(m_statusPill);
 
     // 界面语言：重启后生效。菜单项用各语言自己的写法，避免“看不懂当前语言”。
@@ -634,6 +640,12 @@ void MainWindow::buildNav()
     connect(m_btnScoring, &QPushButton::clicked, this, [this] { showScoring(); });
     m_navLayout->addWidget(m_btnScoring);
 
+    auto *btnConnect = new QPushButton(tr("连接游戏"), m_navBox);
+    btnConnect->setObjectName("NavItem");
+    btnConnect->setCursor(Qt::PointingHandCursor);
+    connect(btnConnect, &QPushButton::clicked, this, &MainWindow::openConnectDialog);
+    m_navLayout->addWidget(btnConnect);
+
     m_navLayout->addStretch();
 
     auto *hint = new QLabel(tr("更多副本可在\nconfig.json 中扩展"), m_navBox);
@@ -668,6 +680,9 @@ void MainWindow::showDungeon(int index)
     m_cfg.activeDungeon = m_cfg.dungeons[index].id;
     m_catIndex = 0;
     m_subIndex = 0;
+    m_capLabel = nullptr;
+    m_loopsSpin = nullptr;
+    m_loopsUnit = nullptr;
     saveConfig();
 
     for (int i = 0; i < m_navButtons.size(); ++i)
@@ -747,7 +762,7 @@ void MainWindow::showDungeon(int index)
             d.id == "battle"
                 ? tr("停止条件：① 手动点「停止」　② 战斗失败（DEFEAT）自动暂停　"
                                  "③ 未开启自动过剧情时剧情界面等待手动处理　④ 同一按钮连点 4 次界面无变化（游戏请求失败）自动停止")
-                : tr("停止条件：① 所有购买项已达标　② 循环次数跑完　③ 货币清空后离开商店　"
+                : tr("停止条件：① 所有购买项已达标　② 循环次数跑完（「不设上限」模式除外）　③ 货币清空后离开商店　"
                                  "④ 余额清不掉或没有可买商品时停在商店　⑤ 同一按钮连点 4 次界面无变化（游戏请求失败）"),
             page);
         tip->setObjectName("Hint");
@@ -763,6 +778,7 @@ void MainWindow::showDungeon(int index)
 
     if (d.hasShop)
         rebuildShop();
+    syncLoopModeUi();
 }
 
 void MainWindow::showScoring(const QString &table, int sheet)
@@ -796,6 +812,14 @@ void MainWindow::showScoring(const QString &table, int sheet)
         m_scoringPage->selectSheet(sheet);
     else
         m_scoringPage->reload();
+}
+
+void MainWindow::openConnectDialog()
+{
+    ConnectDialog dlg(this);
+    dlg.exec();
+    // 安装后 bot/dist 的联接可能刚建立；刷新一次状态灯
+    updateStatus();
 }
 
 QWidget *MainWindow::makeCard(const QString &title, QWidget *body)
@@ -843,12 +867,21 @@ QWidget *MainWindow::makeParamRow(const Param &p, int index)
         }
         const int current = cb->findData(p.value);
         cb->setCurrentIndex(current >= 0 ? current : 0);
-        cb->setFixedWidth(140);
+        // 不固定宽度：按最长选项算最小宽度，避免「目标完成（不设上限）」被截断，
+        // 同时给弹出列表同样的最小宽度（弹出层默认跟随组合框宽度）。
+        int longest = 0;
+        for (int i = 0; i < cb->count(); ++i)
+            longest = qMax(longest, cb->fontMetrics().horizontalAdvance(cb->itemText(i)));
+        cb->setSizeAdjustPolicy(QComboBox::AdjustToContents);
+        cb->setMinimumWidth(qMax(200, longest + 72));
+        cb->view()->setMinimumWidth(cb->minimumWidth());
         connect(cb, QOverload<int>::of(&QComboBox::currentIndexChanged), this,
                 [this, index, cb](int) {
                     m_cfg.dungeons[m_dungeonIndex].params[index].value =
                         cb->currentData().toString();
                     saveConfig();
+                    if (m_cfg.dungeons[m_dungeonIndex].params[index].key == "loops_mode")
+                        syncLoopModeUi();
                 });
         l->addWidget(cb);
     }
@@ -886,6 +919,11 @@ QWidget *MainWindow::makeParamRow(const Param &p, int index)
             auto *unit = new QLabel(tr("次"), host);
             unit->setObjectName("Muted");
             l->addWidget(unit);
+            if (key == "loops")
+            {
+                m_loopsSpin = sp;
+                m_loopsUnit = unit;
+            }
         }
     }
     l->addStretch();
@@ -977,16 +1015,85 @@ QString MainWindow::itemMetaValue(const ShopItem &it) const
     return QStringLiteral("—");
 }
 
-// 区域 → 装备等级上限：1~100 区每 10 区 +10（100 区 = 110），101~200 区每 10 区 +5（200 区 = 160）
-int MainWindow::levelCap() const{
+// 区域 → 装备等级上限：1~100 区每 10 区 +10（100 区 = 110），101 区以上每 10 区 +5；
+// 200+ 区域按同一公式继续外推，不再把区域硬夹在 200。
+int MainWindow::currentArea() const
+{
     int area = 90;
     for (const auto &p : m_cfg.dungeons[m_dungeonIndex].params)
         if (p.key == "area")
             area = p.value.toInt();
-    area = qBound(1, area, 200);
+    return qBound(1, area, 999);
+}
+
+int MainWindow::levelCap() const
+{
+    const int area = currentArea();
     if (area <= 100)
         return 10 + (area / 10) * 10;
     return 110 + ((area - 100) / 10) * 5;
+}
+
+// 201 层起新增的圣遗物结晶：初始 20 级，之后每 10 层 +10。
+// （用户暂未确认更高层的真实上限，先按这个公式外推；勾「满级」时实际用游戏内 cap，不受影响。）
+int MainWindow::crystalLevelCap() const
+{
+    const int area = currentArea();
+    if (area <= 200)
+        return 20;
+    return 20 + ((area - 200) / 10) * 10;
+}
+
+bool MainWindow::isCrystalArtifact(const ShopItem &it) const
+{
+    return it.id.contains(QStringLiteral(".crystal_"))
+           || it.name.contains(QStringLiteral("圣遗物结晶"))
+           || it.name.contains(QStringLiteral("アーティファクト結晶"));
+}
+
+int MainWindow::itemLevelCap(const ShopItem &it) const
+{
+    return isCrystalArtifact(it) ? crystalLevelCap() : levelCap();
+}
+
+bool MainWindow::isShopItemLocked(const ShopItem &it) const
+{
+    // 200 层及以下：结晶商品仍显示，但置灰并提示 200 以上开放。
+    return isCrystalArtifact(it) && currentArea() <= 200;
+}
+
+bool MainWindow::isUnlimitedMode() const
+{
+    for (const auto &p : m_cfg.dungeons[m_dungeonIndex].params)
+        if (p.key == "loops_mode")
+            return p.value.contains(QStringLiteral("不设上限"));
+    return false;
+}
+
+void MainWindow::updateLoopLabel()
+{
+    if (!m_lbLoop)
+        return;
+    if (isUnlimitedMode())
+        m_lbLoop->setText(tr("轮次 %1（不设上限）").arg(m_status.loop));
+    else
+        m_lbLoop->setText(m_status.loops > 0
+                              ? tr("轮次 %1/%2").arg(m_status.loop).arg(m_status.loops)
+                              : tr("轮次 —"));
+}
+
+void MainWindow::syncLoopModeUi()
+{
+    if (!m_loopsSpin)
+        return;
+    const bool unlimited = isUnlimitedMode();
+    m_loopsSpin->setEnabled(!unlimited);
+    m_loopsSpin->setToolTip(unlimited
+        ? tr("此模式不设循环上限：直到所有目标完成才停止（也可手动停止）")
+        : QString());
+    if (m_loopsUnit)
+        m_loopsUnit->setText(unlimited ? tr("次（此模式不生效）") : tr("次"));
+    updateLoopLabel();
 }
 
 void MainWindow::rebuildShop()
@@ -1074,15 +1181,22 @@ void MainWindow::rebuildShop()
         allChk->setObjectName("Tiny");
         allChk->setToolTip(tr("全选/取消该大类下的所有商品"));
         bool allOn = true;
+        bool anyVisible = false;
         if (auto *subs = currentSubs(); subs)
             for (const auto &sub : *subs)
                 for (const auto &it : sub.items)
-                    if (!it.enabled) { allOn = false; break; }
-        allChk->setChecked(allOn);
+                    if (!isShopItemLocked(it))
+                    {
+                        anyVisible = true;
+                        if (!it.enabled) { allOn = false; break; }
+                    }
+        allChk->setChecked(anyVisible && allOn);
         connect(allChk, &QCheckBox::toggled, this, [this](bool on) {
             if (auto *subs = currentSubs(); subs)
                 for (auto &sub : *subs)
-                    for (auto &it : sub.items) it.enabled = on;
+                    for (auto &it : sub.items)
+                        if (!isShopItemLocked(it))
+                            it.enabled = on;
             saveConfig();
             rebuildShop();
         });
@@ -1156,14 +1270,21 @@ void MainWindow::rebuildShop()
             allChk->setObjectName("Tiny");
             allChk->setToolTip(tr("全选/取消该子类的所有商品"));
             bool allOn = true;
+            bool anyVisible = false;
             if (m_subIndex < subs->size())
                 for (const auto &it : (*subs)[m_subIndex].items)
-                    if (!it.enabled) { allOn = false; break; }
-            allChk->setChecked(allOn);
+                    if (!isShopItemLocked(it))
+                    {
+                        anyVisible = true;
+                        if (!it.enabled) { allOn = false; break; }
+                    }
+            allChk->setChecked(anyVisible && allOn);
             connect(allChk, &QCheckBox::toggled, this, [this](bool on) {
                 auto *v = currentSubs();
                 if (!v || m_subIndex >= v->size()) return;
-                for (auto &it : (*v)[m_subIndex].items) it.enabled = on;
+                for (auto &it : (*v)[m_subIndex].items)
+                    if (!isShopItemLocked(it))
+                        it.enabled = on;
                 saveConfig();
                 rebuildShop();
             });
@@ -1250,9 +1371,10 @@ QWidget *MainWindow::makeItemRow(int index)
 
     auto &it = (*items)[index];
     const bool daily = currentShop().categoryOrder.value(m_catIndex) == "daily";
+    const bool locked = isShopItemLocked(it);
 
     auto *row = new DragRow(m_itemsHost);
-    row->setObjectName("ItemRow");
+    row->setObjectName(locked ? QStringLiteral("ItemRowLocked") : QStringLiteral("ItemRow"));
     row->row = index;
     row->onMoveTo = [this](int f, int t) { moveItemTo(f, t); };
     auto *l = new QHBoxLayout(row);
@@ -1284,25 +1406,29 @@ QWidget *MainWindow::makeItemRow(int index)
 
     auto *name = new QLabel(itemLabel(it), row);
     name->setObjectName("ItemName");
-    name->setToolTip(tr("双击可重命名"));
+    if (locked)
+        name->setToolTip(tr("区域 200 以上开放强化"));
     l->addWidget(name, 1);
 
-    // 属性备注（类型装备/圣遗物）
+    // 属性备注（类型装备/圣遗物）；未开放的结晶在这里给逐条提示。
+    QLabel *noteLbl = nullptr;
     {
         QString note;
-        if (it.name.contains(QStringLiteral("传感器")) || it.name.contains(QStringLiteral("驱动器")))
+        if (locked)
+            note = tr("区域 200 以上开放强化");
+        else if (it.name.contains(QStringLiteral("传感器")) || it.name.contains(QStringLiteral("驱动器")))
             note = tr("HP + 攻击");
         else if (it.name.contains(QStringLiteral("喷气发动机")) || it.name.contains(QStringLiteral("专用电池")))
             note = tr("HP + 防御");
         if (!note.isEmpty())
         {
-            auto *noteLbl = new QLabel(note, row);
+            noteLbl = new QLabel(note, row);
             noteLbl->setObjectName("Note");
             l->addWidget(noteLbl);
         }
     }
 
-    const int cap = levelCap();
+    const int cap = itemLevelCap(it);
 
     if (daily)
     {
@@ -1367,6 +1493,31 @@ QWidget *MainWindow::makeItemRow(int index)
         l->addWidget(maxCb);
     }
 
+    if (locked)
+    {
+        // 主题 QSS 的 ID 选择器会盖过父级行样式，所以这里直接给子控件上局部样式。
+        // 整行置灰，只有「区域 200 以上开放强化」提示保留琥珀色。
+        row->setStyleSheet(QStringLiteral("background-color:#121821;"));
+        for (auto *lbl : row->findChildren<QLabel *>())
+            lbl->setStyleSheet(lbl == noteLbl ? QStringLiteral("color:#b39a5e;")
+                                              : QStringLiteral("color:#5f6b7b;"));
+        for (auto *chk : row->findChildren<QCheckBox *>())
+        {
+            chk->setStyleSheet(QStringLiteral(
+                "QCheckBox { color:#5f6b7b; }"
+                "QCheckBox::indicator:checked { background:#4a5565; border-color:#4a5565; }"));
+            chk->setEnabled(false);
+        }
+        for (auto *sp : row->findChildren<QSpinBox *>())
+        {
+            sp->setStyleSheet(QStringLiteral(
+                "QSpinBox { color:#5f6b7b; background:#121821; border:1px solid #1d2632; }"
+                "QSpinBox QLineEdit { color:#5f6b7b; }"));
+            sp->setEnabled(false);
+        }
+        row->setEnabled(false);
+        row->setToolTip(tr("区域 200 以上开放强化"));
+    }
     return row;
 }
 
@@ -1546,8 +1697,7 @@ void MainWindow::updateStatus()
     for (auto v : m_status.dailyRemaining)
         remain += v;
     m_lbDaily->setText(remain > 0 ? tr("今日剩余 %1").arg(remain) : tr("今日剩余 —"));
-    m_lbLoop->setText(m_status.loops > 0 ? tr("轮次 %1/%2").arg(m_status.loop).arg(m_status.loops)
-                                         : tr("轮次 —"));
+    updateLoopLabel();
     if (!m_status.stop.isEmpty() && !armed)
         setScreenText(tr("已停止：%1").arg(m_status.stop));
     else if (!m_status.hint.isEmpty())

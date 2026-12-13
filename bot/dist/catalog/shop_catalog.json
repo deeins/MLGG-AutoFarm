@@ -1,7 +1,7 @@
 {
   "_说明": "游戏实体名称目录。id 是稳定键，config.json v3 存 id；名称按界面语言显示，缺语言回落中文。mid 预留给“读游戏真实 ID”，0 = 未知。",
   "_provisional": [ "ja" ],
-  "_provisional_note": "日文名暂按简中直译/游戏术语推测，等 DMM 客户端抓取后替换；英文名来自 2026-12-12 英文调装商店界面抓取。",
+  "_provisional_note": "日文名大多暂按简中直译/游戏术语推测；圣遗物与圣遗物结晶的日文名取自游戏 MasterData 的 MazeBonusMaster/Name（真实日文）。英文名来自英文调装商店界面抓取。",
   "version": 1,
   "names": {
     "categories": {
@@ -24,7 +24,8 @@
     },
     "modes": {
       "fixed": { "zh": "固定次数", "ja": "回数指定", "en": "Fixed count" },
-      "until_done": { "zh": "目标完成", "ja": "目標達成まで", "en": "Until goals met" }
+      "until_done": { "zh": "目标完成", "ja": "目標達成まで", "en": "Until goals met" },
+      "until_goal": { "zh": "目标完成（不设上限）", "ja": "目標達成まで（上限なし）", "en": "Until goals met (no cap)" }
     },
     "items": {
       "daily.report_1.clever": { "zh": "机敏技能报告Ⅰ", "ja": "機敏スキルレポートⅠ", "en": "Clever Skill Report I", "mid": 0 },
@@ -55,21 +56,31 @@
       "equipment.agile.actuator": { "zh": "敏捷型装备：驱动器", "ja": "敏捷型装備：アクチュエータ", "en": "Agile Type Actuator", "mid": 0 },
       "equipment.agile.sensor": { "zh": "敏捷型装备传感器", "ja": "敏捷型装備センサー", "en": "Agile Type Sensor", "mid": 0 },
 
-      "artifact.phys.crit": { "zh": "圣遗物【暴击率】", "ja": "聖遺物【会心率】", "en": "Artifact [Crit Rate]", "mid": 0 },
-      "artifact.phys.speed": { "zh": "圣遗物【行动速度】", "ja": "聖遺物【行動速度】", "en": "Artifact [Action Speed]", "mid": 0 },
-      "artifact.phys.def": { "zh": "圣遗物【防御力】", "ja": "聖遺物【防御力】", "en": "Artifact [Defense]", "mid": 0 },
-      "artifact.phys.atk": { "zh": "圣遗物【攻击力】", "ja": "聖遺物【攻撃力】", "en": "Artifact [Attack]", "mid": 0 },
-      "artifact.phys.hp": { "zh": "圣遗物【HP】", "ja": "聖遺物【HP】", "en": "Artifact [HP]", "mid": 0 },
-      "artifact.en.crit": { "zh": "圣遗物【暴击率】", "ja": "聖遺物【会心率】", "en": "Artifact [Crit Rate]", "mid": 0 },
-      "artifact.en.speed": { "zh": "圣遗物【行动速度】", "ja": "聖遺物【行動速度】", "en": "Artifact [Action Speed]", "mid": 0 },
-      "artifact.en.def": { "zh": "圣遗物【防御力】", "ja": "聖遺物【防御力】", "en": "Artifact [Defense]", "mid": 0 },
-      "artifact.en.atk": { "zh": "圣遗物【攻击力】", "ja": "聖遺物【攻撃力】", "en": "Artifact [Attack]", "mid": 0 },
-      "artifact.en.hp": { "zh": "圣遗物【HP】", "ja": "聖遺物【HP】", "en": "Artifact [HP]", "mid": 0 },
-      "artifact.agile.crit": { "zh": "圣遗物【暴击率】", "ja": "聖遺物【会心率】", "en": "Artifact [Crit Rate]", "mid": 0 },
-      "artifact.agile.speed": { "zh": "圣遗物【行动速度】", "ja": "聖遺物【行動速度】", "en": "Artifact [Action Speed]", "mid": 0 },
-      "artifact.agile.def": { "zh": "圣遗物【防御力】", "ja": "聖遺物【防御力】", "en": "Artifact [Defense]", "mid": 0 },
-      "artifact.agile.atk": { "zh": "圣遗物【攻击力】", "ja": "聖遺物【攻撃力】", "en": "Artifact [Attack]", "mid": 0 },
-      "artifact.agile.hp": { "zh": "圣遗物【HP】", "ja": "聖遺物【HP】", "en": "Artifact [HP]", "mid": 0 },
+      "artifact.phys.crit": { "zh": "圣遗物【暴击率】", "ja": "聖遺物【会心率】", "en": "Artifact - CRT", "mid": 0 },
+      "artifact.phys.speed": { "zh": "圣遗物【行动速度】", "ja": "聖遺物【行動速度】", "en": "Artifact - AS", "mid": 0 },
+      "artifact.phys.def": { "zh": "圣遗物【防御力】", "ja": "聖遺物【防御力】", "en": "Artifact - DEF", "mid": 0 },
+      "artifact.phys.atk": { "zh": "圣遗物【攻击力】", "ja": "聖遺物【攻撃力】", "en": "Artifact - ATK", "mid": 0 },
+      "artifact.phys.hp": { "zh": "圣遗物【HP】", "ja": "聖遺物【HP】", "en": "Artifact - HP", "mid": 0 },
+      "artifact.en.crit": { "zh": "圣遗物【暴击率】", "ja": "聖遺物【会心率】", "en": "Artifact - CRT", "mid": 0 },
+      "artifact.en.speed": { "zh": "圣遗物【行动速度】", "ja": "聖遺物【行動速度】", "en": "Artifact - AS", "mid": 0 },
+      "artifact.en.def": { "zh": "圣遗物【防御力】", "ja": "聖遺物【防御力】", "en": "Artifact - DEF", "mid": 0 },
+      "artifact.en.atk": { "zh": "圣遗物【攻击力】", "ja": "聖遺物【攻撃力】", "en": "Artifact - ATK", "mid": 0 },
+      "artifact.en.hp": { "zh": "圣遗物【HP】", "ja": "聖遺物【HP】", "en": "Artifact - HP", "mid": 0 },
+      "artifact.agile.crit": { "zh": "圣遗物【暴击率】", "ja": "聖遺物【会心率】", "en": "Artifact - CRT", "mid": 0 },
+      "artifact.agile.speed": { "zh": "圣遗物【行动速度】", "ja": "聖遺物【行動速度】", "en": "Artifact - AS", "mid": 0 },
+      "artifact.agile.def": { "zh": "圣遗物【防御力】", "ja": "聖遺物【防御力】", "en": "Artifact - DEF", "mid": 0 },
+      "artifact.agile.atk": { "zh": "圣遗物【攻击力】", "ja": "聖遺物【攻撃力】", "en": "Artifact - ATK", "mid": 0 },
+      "artifact.agile.hp": { "zh": "圣遗物【HP】", "ja": "聖遺物【HP】", "en": "Artifact - HP", "mid": 0 },
+
+      "artifact.phys.crystal_hp": { "zh": "圣遗物结晶【HP】", "ja": "アーティファクト結晶【HP】", "en": "Artifact Crystal - HP", "mid": 0 },
+      "artifact.phys.crystal_atk": { "zh": "圣遗物结晶【攻击力】", "ja": "アーティファクト結晶【攻撃力】", "en": "Artifact Crystal - ATK", "mid": 0 },
+      "artifact.phys.crystal_def": { "zh": "圣遗物结晶【防御力】", "ja": "アーティファクト結晶【防御力】", "en": "Artifact Crystal - DEF", "mid": 0 },
+      "artifact.en.crystal_hp": { "zh": "圣遗物结晶【HP】", "ja": "アーティファクト結晶【HP】", "en": "Artifact Crystal - HP", "mid": 0 },
+      "artifact.en.crystal_atk": { "zh": "圣遗物结晶【攻击力】", "ja": "アーティファクト結晶【攻撃力】", "en": "Artifact Crystal - ATK", "mid": 0 },
+      "artifact.en.crystal_def": { "zh": "圣遗物结晶【防御力】", "ja": "アーティファクト結晶【防御力】", "en": "Artifact Crystal - DEF", "mid": 0 },
+      "artifact.agile.crystal_hp": { "zh": "圣遗物结晶【HP】", "ja": "アーティファクト結晶【HP】", "en": "Artifact Crystal - HP", "mid": 0 },
+      "artifact.agile.crystal_atk": { "zh": "圣遗物结晶【攻击力】", "ja": "アーティファクト結晶【攻撃力】", "en": "Artifact Crystal - ATK", "mid": 0 },
+      "artifact.agile.crystal_def": { "zh": "圣遗物结晶【防御力】", "ja": "アーティファクト結晶【防御力】", "en": "Artifact Crystal - DEF", "mid": 0 },
 
       "mining.fund": { "zh": "采掘效率 (资金)", "ja": "採掘効率（資金）", "en": "Mining Efficiency (Funds)", "mid": 0 },
       "mining.tech": { "zh": "采掘效率 (技术报告)", "ja": "採掘効率（技術レポート）", "en": "Mining Efficiency (Tech Report)", "mid": 0 },

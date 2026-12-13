@@ -41,6 +41,7 @@ third_party/bepinex/
 # ---- 个人本地笔记（不提交） ----
 # 例：COMMIT.local.md —— 本机路径/沙盒相关的个人流程
 *.local.md
+*.local.html
 
 # ---- 开发期临时文件 ----
 *.user
@@ -48,6 +49,10 @@ third_party/bepinex/
 Thumbs.db
 desktop.ini
 __pycache__/
+
+# ---- 安装器/连接器在开发目录里留下的运行期文件 ----
+/.bepinex-installed.json
+/mlgg-connect*.log
 
 # ---- 评分表写回备份（scoring_api apply 时自动生成） ----
 bot/data/scoring/.backup/

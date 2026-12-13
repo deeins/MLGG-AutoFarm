@@ -964,6 +964,10 @@ local function place_support(mid, target_pos, char_id)
     end
     local slots = read_party_slots()
     if #slots == 0 then slots = helper_party_slots() end
+    local same_mid_slots = {}
+    for _, s in ipairs(slots) do
+        if s.exists and (s.mid or 0) == mid then same_mid_slots[#same_mid_slots + 1] = s end
+    end
     -- 同一次编入里 available_dump 只读一次，后面所有查询共用。
     local avail_txt = read_available_dump()
     -- 支援卡明细：用于区分同 master 的多张卡（稀有度/等级不同）。
@@ -1076,6 +1080,39 @@ local function place_support(mid, target_pos, char_id)
         tr("外援：支援卡映射 mid=%s rarity=%s lv=%s -> index=%s",
             tostring(mid), tostring(cand_rarity), tostring(cand_level), tostring(detail_idx))
     end
+
+    -- 同名角色映射：依次选中编队里同 master 的槽，读 formation_selection 的 card=，
+    -- 建立 slot → 仓库/面板卡 index 的映射。这样能判断“候选卡是不是已经在某个槽里”，
+    -- 而不是只按 mid 硬判重（同名不同实例应该允许）。
+    local slot_card_map = {}
+    if #same_mid_slots > 0 and formation_select_slot and formation_selection then
+        for _, s in ipairs(same_mid_slots) do
+            local rs = formation_select_slot(s.pos)
+            wait(0.2)
+            local ok, txt = pcall(formation_selection)
+            if ok then
+                local c = tonumber(tostring(txt):match("card=(%-?%d+)"))
+                local sl = tonumber(tostring(txt):match("slot=(%-?%d+)"))
+                if c and c >= 0 and (not sl or sl == s.pos) then
+                    slot_card_map[s.pos] = c
+                    tr("外援：同名映射 slot=%s(mid=%s) -> card=%s",
+                        tostring(s.pos), tostring(s.mid), tostring(c))
+                else
+                    tr("外援：同名映射 slot=%s 读不到选中卡（%s）", tostring(s.pos), tostring(rs))
+                end
+            end
+        end
+    end
+    if support_idx and next(slot_card_map) then
+        for pos, card in pairs(slot_card_map) do
+            if card == support_idx then
+                tr("外援：候选卡 index=%s 已编入槽 %s（同名映射），放弃重复实例",
+                    tostring(support_idx), tostring(pos))
+                S.helper_skipped = true
+                return false, "same card instance already in party"
+            end
+        end
+    end
     -- formation_selection 会遍历卡片；这次编入只读一次，后面复用。
     local sel_txt = nil
     if formation_selection then
@@ -1180,7 +1217,9 @@ local function place_support(mid, target_pos, char_id)
             tostring(plan.gain or "-"))
     elseif plan then
         -- 支援卡不可用/同实例被过滤时，从当前“未编队”的自有角色里补一个。
-        if external then
+        -- 卡索引可能因同名支援卡错位，默认关闭；需要时在配置里打开
+        -- helper_own_fallback。
+        if MAZE.helper_own_fallback and external then
             local bench = own_bench_candidates(slots, avail_txt)
             local best_b, best_s = nil, -1e9
             for _, b in ipairs(bench) do
@@ -1339,18 +1378,25 @@ local function place_support(mid, target_pos, char_id)
         end
     end
     -- 点卡后轮询槽位（旧版固定等 1.2s 再读）：通常 0.3~0.8s 就能确认。
+    -- 注意：同名角色的 canonical char_id 可能相同，不能全表看到第一个匹配就当成功；
+    -- 先确认「目标槽」的 mid 是否变成候选，再谈 actual_pos。
+    local function slot_at(list, pos)
+        for _, s in ipairs(list) do if s.pos == pos then return s end end
+        return nil
+    end
+    local function target_hit(list)
+        local s = slot_at(list, target_pos)
+        if not s or not s.exists then return false end
+        if s.mid ~= mid then return false end
+        if (char_id or 0) > 0 and valid_char_id(s.char_id) and s.char_id ~= char_id then
+            return false
+        end
+        return true
+    end
     local after = {}
     for _ = 1, 10 do
         after = read_party_slots()
-        local hit = false
-        for _, s in ipairs(after) do
-            if (char_id or 0) > 0 then
-                if (s.char_id or 0) == char_id then hit = true end
-            elseif s.mid == mid then
-                hit = true
-            end
-        end
-        if hit then break end
+        if target_hit(after) then break end
         wait(0.25)
     end
     local ad = {}
@@ -1362,11 +1408,12 @@ local function place_support(mid, target_pos, char_id)
     if #ad > 0 then tr("外援：编入后槽位 %s", table.concat(ad, " ")) end
 
     local actual_pos = nil
-    for _, s in ipairs(after) do
-        if (char_id or 0) > 0 then
-            if (s.char_id or 0) == char_id then actual_pos = s.pos end
-        elseif s.mid == mid then
-            actual_pos = s.pos
+    if target_hit(after) then
+        actual_pos = target_pos
+    else
+        -- 目标槽没中：全表找一下，仅用于日志诊断
+        for _, s in ipairs(after) do
+            if s.exists and s.mid == mid then actual_pos = s.pos end
         end
     end
     if actual_pos == target_pos then
@@ -1589,6 +1636,16 @@ local function team_candidate_dup(c, slots)
     end
 end
 
+-- 同 master 已在队里时给候选一个软惩罚：不是禁止同名，而是要求它明显更强，
+-- 避免无脑往队里堆三只一样的；同名但确实强得多的仍然安排。
+local function same_mid_penalty(c, slots)
+    local n = 0
+    for _, s in ipairs(slots or {}) do
+        if s.exists and c.mid and s.mid == c.mid then n = n + 1 end
+    end
+    return n * (tonumber(MAZE.helper_same_mid_penalty) or 15)
+end
+
 -- 统一的编队/支援计划：select / fill / replace / skip。
 -- 差异由 opts 补：allow_fill / allow_replace / margin。
 team_plan = function(cands, slots, opts)
@@ -1602,7 +1659,7 @@ team_plan = function(cands, slots, opts)
     local best_c, best_v
     for _, c in ipairs(cands or {}) do
         if candidate_allowed(c) and not team_candidate_dup(c, slots) then
-            local v = helper_dump_score(c)
+            local v = helper_dump_score(c) - same_mid_penalty(c, slots)
             if not best_v or v > best_v then best_c, best_v = c, v end
         end
     end
@@ -1649,7 +1706,7 @@ team_plan = function(cands, slots, opts)
                 local side = slot_side(s.pos)
                 for _, c in ipairs(cands) do
                     if candidate_allowed(c) and not team_candidate_dup(c, slots) then
-                        local p = available_priority(c, side)
+                        local p = available_priority(c, side) - same_mid_penalty(c, slots)
                         if not best_p or p > best_p then
                             best_slot, best_c2, best_p = s, c, p
                         end

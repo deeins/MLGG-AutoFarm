@@ -188,6 +188,8 @@ function Test-SourcePath {
     if ($r -match '^ui\\QtConfigurator\\ui\\QtConfigurator\\build[^\\]*\\') { return $false }
     if ($r -match '^dist(\\|$)' -or $r -match '^third_party\\bepinex(\\|$)') { return $false }
     if ($r -eq '_dsh_list.txt') { return $false }
+    if ($r -eq '.bepinex-installed.json') { return $false }   # 本机安装记录（含绝对游戏路径）
+    if ($r -match '^mlgg-connect.*\.log$') { return $false }
     if ($r -match '^bot\\dist(\\|$)') {
         if ($r -match '^bot\\dist\\textmap\\') {
             # 文本适配表是发布内容；运行期生成的 textmap_miss.txt 不进仓库
@@ -207,7 +209,7 @@ function Test-SourcePath {
     }
     if ($r -match '\.(bak|old|log|pdb|user|suo)$' -or $r -match '\.bak-' -or $r -match '\.old\d+$') { return $false }
     if ($r -match '_out\.txt$') { return $false }   # 临时输出，例如 ui\QtConfigurator\t_run_out.txt
-    if ($r -match '\.local\.md$') { return $false } # 个人本地笔记（如 COMMIT.local.md），不入库
+    if ($r -match '\.local\.(md|html)$') { return $false } # 个人本地笔记/报告（*.local.md / *.local.html），不入库
     if ($r -match '^RELEASE[-_]NOTES-.*\.md$') { return $false } # 发布文案自用（dist\release\*.local.md），不入库
     if ($r -match '(^|\\)Thumbs\.db$|(^|\\)desktop\.ini$') { return $false }
     return $true

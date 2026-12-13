@@ -173,6 +173,16 @@ const BuiltinItemId kBuiltinItems[] = {
     {"artifact", "敏捷型", "圣遗物【防御力】", "artifact.agile.def"},
     {"artifact", "敏捷型", "圣遗物【攻击力】", "artifact.agile.atk"},
     {"artifact", "敏捷型", "圣遗物【HP】", "artifact.agile.hp"},
+    // 圣遗物结晶（201 层起追加，三个子类各 3 种）
+    {"artifact", "物理型", "圣遗物结晶【HP】", "artifact.phys.crystal_hp"},
+    {"artifact", "物理型", "圣遗物结晶【攻击力】", "artifact.phys.crystal_atk"},
+    {"artifact", "物理型", "圣遗物结晶【防御力】", "artifact.phys.crystal_def"},
+    {"artifact", "EN型", "圣遗物结晶【HP】", "artifact.en.crystal_hp"},
+    {"artifact", "EN型", "圣遗物结晶【攻击力】", "artifact.en.crystal_atk"},
+    {"artifact", "EN型", "圣遗物结晶【防御力】", "artifact.en.crystal_def"},
+    {"artifact", "敏捷型", "圣遗物结晶【HP】", "artifact.agile.crystal_hp"},
+    {"artifact", "敏捷型", "圣遗物结晶【攻击力】", "artifact.agile.crystal_atk"},
+    {"artifact", "敏捷型", "圣遗物结晶【防御力】", "artifact.agile.crystal_def"},
     // 采掘
     {"mining", "", "采掘效率 (资金)", "mining.fund"},
     {"mining", "", "采掘效率 (技术报告)", "mining.tech"},
@@ -200,10 +210,92 @@ QString lookupModeId(const QString &value)
 {
     if (value == QString::fromUtf8("固定次数")) return QStringLiteral("fixed");
     if (value == QString::fromUtf8("目标完成")) return QStringLiteral("until_done");
+    if (value == QString::fromUtf8("目标完成（不设上限）")) return QStringLiteral("until_goal");
     return QString();
 }
 
-// 给缺 id 的旧配置补 id；幂等，已经是 v3 的配置不会被改动。
+// 旧配置的刷取模式只有两项；v4 追加「目标完成（不设上限）」。
+// 只补缺项，用户自己加的选项保持原顺序。
+void ensureLoopModes(AppConfig &cfg)
+{
+    const QString noLimit = QString::fromUtf8("目标完成（不设上限）");
+    for (auto &d : cfg.dungeons)
+    {
+        for (auto &p : d.params)
+        {
+            if (p.key != "loops_mode")
+                continue;
+            if (!p.options.contains(noLimit))
+                p.options << noLimit;
+            if (p.optionIds.size() != p.options.size())
+            {
+                p.optionIds.clear();
+                for (const auto &o : p.options)
+                    p.optionIds << lookupModeId(o);
+            }
+        }
+    }
+}
+
+// v4：201 层起圣遗物每子类追加 3 种「圣遗物结晶」。
+// 只在从旧版本升级时补一次，之后用户删掉不会每次加载又冒出来。
+void ensureCrystalArtifacts(AppConfig &cfg)
+{
+    struct CrystalDef
+    {
+        const char *sub;
+        const char *name;
+        const char *id;
+    };
+    static const CrystalDef defs[] = {
+        {"物理型", "圣遗物结晶【HP】", "artifact.phys.crystal_hp"},
+        {"物理型", "圣遗物结晶【攻击力】", "artifact.phys.crystal_atk"},
+        {"物理型", "圣遗物结晶【防御力】", "artifact.phys.crystal_def"},
+        {"EN型", "圣遗物结晶【HP】", "artifact.en.crystal_hp"},
+        {"EN型", "圣遗物结晶【攻击力】", "artifact.en.crystal_atk"},
+        {"EN型", "圣遗物结晶【防御力】", "artifact.en.crystal_def"},
+        {"敏捷型", "圣遗物结晶【HP】", "artifact.agile.crystal_hp"},
+        {"敏捷型", "圣遗物结晶【攻击力】", "artifact.agile.crystal_atk"},
+        {"敏捷型", "圣遗物结晶【防御力】", "artifact.agile.crystal_def"},
+    };
+
+    for (auto &d : cfg.dungeons)
+    {
+        if (!d.hasShop)
+            continue;
+        for (auto &sub : d.shop.artifact)
+        {
+            for (const auto &def : defs)
+            {
+                if (sub.name != QString::fromUtf8(def.sub))
+                    continue;
+                const QString name = QString::fromUtf8(def.name);
+                const QString id = QString::fromUtf8(def.id);
+                bool found = false;
+                for (const auto &it : sub.items)
+                {
+                    if (it.id == id || it.name == name)
+                    {
+                        found = true;
+                        break;
+                    }
+                }
+                if (found)
+                    continue;
+                ShopItem it;
+                it.id = id;
+                it.name = name;
+                it.enabled = true;
+                it.percent = 100;
+                it.maxLevel = true;   // 新商品初始 20 级：默认按满级刷，不依赖等级公式
+                sub.items.append(it);
+            }
+        }
+    }
+}
+
+
+// 给缺 id 的旧配置补 id；幂等，已经是 v4 的配置不会被改动。
 void assignBuiltinIds(AppConfig &cfg)
 {
     for (auto &d : cfg.dungeons)
@@ -238,8 +330,8 @@ void assignBuiltinIds(AppConfig &cfg)
                 p.optionIds << lookupModeId(o);
         }
     }
-    if (cfg.version < 3)
-        cfg.version = 3;
+    if (cfg.version < 4)
+        cfg.version = 4;
 }
 } // namespace
 
@@ -255,7 +347,7 @@ AppConfig ConfigStore::load(const QString &path)
 
     const auto root = doc.object();
     AppConfig cfg;
-    cfg.version = root["version"].toInt(3);
+    cfg.version = root["version"].toInt(4);
     cfg.activeDungeon = root["activeDungeon"].toString();
     cfg.textProfile = root["textProfile"].toString(QStringLiteral("auto"));
     if (cfg.textProfile.isEmpty())
@@ -284,6 +376,8 @@ AppConfig ConfigStore::load(const QString &path)
             for (const auto &ov : po["optionIds"].toArray())
                 p.optionIds << ov.toString();
             p.value = po["value"].toString();
+            // 旧配置里 area.max 还是 200；升级后要允许 200+ 区域，不能沿用旧上限。
+            if (p.key == "area" && p.max < 999) p.max = 999;
             d.params.append(p);
         }
 
@@ -314,6 +408,11 @@ AppConfig ConfigStore::load(const QString &path)
         return defaults();
     if (cfg.activeDungeon.isEmpty())
         cfg.activeDungeon = cfg.dungeons.first().id;
+    // v4 迁移：先补新的刷取模式，再给旧配置补圣遗物结晶，最后补内置 ID。
+    const bool upgradeV4 = cfg.version < 4;
+    ensureLoopModes(cfg);
+    if (upgradeV4)
+        ensureCrystalArtifacts(cfg);
     // 旧配置（v2 及更早）没有 id：按 (分类, 子类名, 商品名) 补上内置 ID。
     assignBuiltinIds(cfg);
     return cfg;
@@ -461,7 +560,10 @@ AppConfig ConfigStore::defaults()
     loopsMode.key = "loops_mode";
     loopsMode.label = QStringLiteral("刷取模式");
     loopsMode.type = "cycle";
-    loopsMode.options = {QStringLiteral("固定次数"), QStringLiteral("目标完成")};
+    loopsMode.options = {QStringLiteral("固定次数"), QStringLiteral("目标完成"),
+                         QStringLiteral("目标完成（不设上限）")};
+    loopsMode.optionIds = {QStringLiteral("fixed"), QStringLiteral("until_done"),
+                           QStringLiteral("until_goal")};
     loopsMode.value = QStringLiteral("固定次数");
 
     Param area;
@@ -469,7 +571,7 @@ AppConfig ConfigStore::defaults()
     area.label = QStringLiteral("区域");
     area.type = "int";
     area.min = 1;
-    area.max = 200;
+    area.max = 999;   // 游戏已有 200+ 区域；200 不再是硬上限
     area.value = "90";
 
     d.params = {loops, loopsMode, area};
@@ -513,11 +615,19 @@ AppConfig ConfigStore::defaults()
                      QStringLiteral("敏捷型装备：驱动器"), QStringLiteral("敏捷型装备传感器")),
     };
 
-    auto artifactSub = [](const QString &kind) {
+    auto crystalItem = [](const QString &name) {
+        ShopItem it = mkItem(name);
+        it.maxLevel = true;   // 201 层起新增，初始 20 级；默认按满级刷
+        return it;
+    };
+    auto artifactSub = [&crystalItem](const QString &kind) {
         return mkSub(kind,
                      {mkItem(QStringLiteral("圣遗物【暴击率】")), mkItem(QStringLiteral("圣遗物【行动速度】")),
                       mkItem(QStringLiteral("圣遗物【防御力】")), mkItem(QStringLiteral("圣遗物【攻击力】")),
-                      mkItem(QStringLiteral("圣遗物【HP】"))});
+                      mkItem(QStringLiteral("圣遗物【HP】")),
+                      crystalItem(QStringLiteral("圣遗物结晶【HP】")),
+                      crystalItem(QStringLiteral("圣遗物结晶【攻击力】")),
+                      crystalItem(QStringLiteral("圣遗物结晶【防御力】"))});
     };
     s.artifact = {artifactSub(kinds[0]), artifactSub(kinds[1]), artifactSub(kinds[2])};
 
