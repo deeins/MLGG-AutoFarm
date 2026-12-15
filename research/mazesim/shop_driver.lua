@@ -15,6 +15,7 @@
 --   9) 不设上限模式：到 loops 上限但目标未完成也继续
 --  10) 不设上限模式：目标全部完成才停止
 --  11) 英文客户端行名 Artifact Crystal - HP 能匹配中文 canonical 配置
+--  12) 固定次数模式：商店有未满/买不到的商品时仍按 loops 上限停止
 -- ============================================================
 
 local TV = "Root Lifetime Scope/Layout Manager/Foreground Canvas/SafeArea/GameUi/Maze/TuneUpStore/Container/ViewContainer/"
@@ -492,6 +493,33 @@ do
     run_case("S11 英文名匹配", cfg, { pages = pages, ore = 10, cost = 10, tier = 320 })
     check("S11 英文行名能匹配中文配置",
         pages["artifact:1"].rows[1].level == 20, pages["artifact:1"].rows[1].level)
+end
+
+-- ---------- 场景 12：固定次数模式，商店有未满/买不到的商品也必须按轮次停止 ----------
+do
+    local pages = {
+        ["artifact:1"] = { variant = "Artifact", subs = { true }, rows = {
+            { name = "圣遗物【HP】", level = 10, cap = 20 },
+        } },
+    }
+    local cfg = {
+        -- 配置找的是防御力，商店里只有 HP → 无法买满，SHOP_UNRESOLVED 会一直为 true
+        cat("artifact", { sub("物理型", true, { item("圣遗物【防御力】", true, true) }) }),
+        cat("equipment", {}),
+        cat("mining", {}),
+    }
+    run_case("S12 固定次数+未到次数", cfg, {
+        pages = pages, ore = 10, cost = 10, tier = 330,
+        loops_done = 1, loops_target = 2, loops_mode = "固定次数",
+    })
+    check("S12 未到次数继续", FAKE.stop == nil, FAKE.stop)
+
+    run_case("S12 固定次数+到次数", cfg, {
+        pages = pages, ore = 10, cost = 10, tier = 331,
+        loops_done = 2, loops_target = 2, loops_mode = "固定次数",
+    })
+    check("S12 商店未完成也按固定次数停止",
+        FAKE.stop ~= nil and FAKE.stop:find("已完成 2/2", 1, true) ~= nil, FAKE.stop)
 end
 
 print(string.format("===== 商店回归结果：%d 通过 / %d 失败 =====", passes, fails))

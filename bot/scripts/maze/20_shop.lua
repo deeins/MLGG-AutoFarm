@@ -1027,7 +1027,10 @@ function shop()
     -- 进店时可能挂着弹窗：带取消的离开确认点取消继续买；
     -- 只有 OK 的通知（每日兑换奖励量已更新等）点掉后继续买。
     if not clear_stale_shop_dialog() then
+        -- 残留确认弹窗被点掉后已经不在商店：这也算本轮结束，
+        -- 固定次数模式必须走 finish_shop 检查轮次上限。
         log("弹窗点掉后已不在商店，本轮结束")
+        finish_shop("商店弹窗处理后已不在商店")
         return
     end
 
@@ -1156,14 +1159,11 @@ function shop()
     if SHOP_UNRESOLVED and ore_now() > 0 then
         -- 还有页面没读完或还有未满商品：离开前先把余额尽量花掉，
         -- 再点「完成」；游戏弹「还有货币没花完」确认窗时自动点「结束」。
+        -- 注意：这里也必须走 finish_shop，否则固定次数模式的轮次上限会被绕过
+        -- （商店有未满但买不起的商品时 SHOP_UNRESOLVED 会一直为 true）。
         log("商店本轮未完成：仍有可买/未读取页面，先把余额花光再离开")
         bought = bought + spend_before_leave(cfg_now, "商店本轮未完成")
-        if leave_shop_checked("end") then
-            tr("商店本轮未完成，已提交并离开（购买 %d 次，余额 %d），下一轮继续", bought, ore_now())
-        else
-            tr("商店本轮未完成，且未能离开调装商店（确认弹窗没点掉）")
-            stop_all("商店本轮未完成，且点「完成」后仍停在调装商店（确认弹窗没点掉），请手动处理")
-        end
+        finish_shop(string.format("商店本轮未完成（购买 %d 次，余额 %d）", bought, ore_now()))
         return
     end
 
