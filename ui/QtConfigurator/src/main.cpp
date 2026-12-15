@@ -323,6 +323,7 @@ int main(int argc, char *argv[])
     QString selftestPath;
     int startCategory = -1;
     bool openConnect = false;
+    bool openUpdate = false;
     const QStringList args = QCoreApplication::arguments();
     for (int i = 1; i < args.size(); ++i)
     {
@@ -330,6 +331,8 @@ int main(int argc, char *argv[])
             shotPath = args[++i];
         else if (args[i] == QStringLiteral("--connect"))
             openConnect = true;
+        else if (args[i] == QStringLiteral("--update"))
+            openUpdate = true;
         else if (args[i] == QStringLiteral("--cat") && i + 1 < args.size())
             startCategory = args[++i].toInt();
         else if (args[i] == QStringLiteral("--page") && i + 1 < args.size())
@@ -356,12 +359,16 @@ int main(int argc, char *argv[])
     // 调试/截图用：等窗口出来再打开「连接游戏」（模态，会阻塞在 exec 里）
     if (openConnect)
         QTimer::singleShot(300, &w, &MainWindow::openConnectDialog);
+    if (openUpdate)
+        QTimer::singleShot(300, &w, &MainWindow::openUpdateDialog);
 
     if (!shotPath.isEmpty())
     {
-        const int delay = scoringPage ? 2400 : (openConnect ? 5000 : 700);
+        const int delay = scoringPage ? 2400 : (openUpdate ? 6000 : (openConnect ? 5000 : 700));
         QTimer::singleShot(delay, [&w, shotPath] {
             QWidget *target = QApplication::activeModalWidget();
+            if (!target)
+                target = QApplication::activeWindow();
             if (!target)
                 target = &w;
             target->grab().save(shotPath);

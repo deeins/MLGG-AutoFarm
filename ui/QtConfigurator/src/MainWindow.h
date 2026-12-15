@@ -1,9 +1,11 @@
 #pragma once
 
 #include <QMainWindow>
+#include <QPointer>
 
 #include "Catalog.h"
 #include "Config.h"
+#include "UpdateDialog.h"
 
 class QLabel;
 class QPushButton;
@@ -32,6 +34,10 @@ public:
     void showScoring(const QString &table = QString(), int sheet = -1);
     // 打开「连接游戏」对话框（标题栏状态灯 / 左侧「工具」入口）
     void openConnectDialog();
+    // 打开「检查更新」对话框（左侧「工具」入口）
+    void openUpdateDialog();
+    // 启动时静默检查更新（有新版才弹窗）
+    void autoCheckForUpdates();
 
 protected:
     void mousePressEvent(QMouseEvent *e) override;
@@ -161,6 +167,7 @@ private:
     // 评分表页（懒创建，切走后保留，避免每次重建丢失状态）
     ScoringPage *m_scoringPage = nullptr;
     QPushButton *m_btnScoring = nullptr;
+    QPointer<UpdateDialog> m_updateDialog;
 
     QWidget *m_itemsHost = nullptr;
     QVBoxLayout *m_itemsLayout = nullptr;

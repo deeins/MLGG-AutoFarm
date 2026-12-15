@@ -2,6 +2,7 @@
 #include "ConnectDialog.h"
 #include "I18n.h"
 #include "ScoringPage.h"
+#include "UpdateDialog.h"
 
 #include <QtWidgets>
 
@@ -179,6 +180,16 @@ MainWindow::MainWindow(QWidget *parent)
     connect(m_timer, &QTimer::timeout, this, &MainWindow::updateStatus);
     m_timer->start(1000);
     updateStatus();
+
+    // 启动时静默检查一次更新：不阻塞 UI，无更新/失败都不打扰。
+    // --shot / --connect / --update 等调试参数下不自动检查，避免干扰截图/自测。
+    const QStringList args = QCoreApplication::arguments();
+    const bool skipAuto = args.contains(QStringLiteral("--shot"))
+                       || args.contains(QStringLiteral("--connect"))
+                       || args.contains(QStringLiteral("--update"))
+                       || args.contains(QStringLiteral("--no-update-check"));
+    if (!skipAuto && UpdateDialog::autoCheckEnabled())
+        QTimer::singleShot(800, this, &MainWindow::autoCheckForUpdates);
 }
 
 MainWindow::~MainWindow()
@@ -646,6 +657,13 @@ void MainWindow::buildNav()
     connect(btnConnect, &QPushButton::clicked, this, &MainWindow::openConnectDialog);
     m_navLayout->addWidget(btnConnect);
 
+    auto *btnUpdate = new QPushButton(tr("检查更新"), m_navBox);
+    btnUpdate->setObjectName("NavItem");
+    btnUpdate->setCursor(Qt::PointingHandCursor);
+    btnUpdate->setToolTip(tr("检查 GitHub 上的新版本；可启用预发布版（抢先体验）"));
+    connect(btnUpdate, &QPushButton::clicked, this, &MainWindow::openUpdateDialog);
+    m_navLayout->addWidget(btnUpdate);
+
     m_navLayout->addStretch();
 
     auto *hint = new QLabel(tr("更多副本可在\nconfig.json 中扩展"), m_navBox);
@@ -820,6 +838,47 @@ void MainWindow::openConnectDialog()
     dlg.exec();
     // 安装后 bot/dist 的联接可能刚建立；刷新一次状态灯
     updateStatus();
+}
+
+void MainWindow::autoCheckForUpdates()
+{
+    if (m_updateDialog)
+        return;
+    auto *dlg = new UpdateDialog(this);
+    dlg->setAttribute(Qt::WA_DeleteOnClose);
+    m_updateDialog = dlg;
+    connect(dlg, &UpdateDialog::updateLaunched, this, [] {
+        QTimer::singleShot(0, qApp, [] {
+            for (QWidget *w : QApplication::topLevelWidgets())
+                w->close();
+            QCoreApplication::quit();
+        });
+    });
+    dlg->startCheck(true);
+}
+
+void MainWindow::openUpdateDialog()
+{
+    if (m_updateDialog)
+    {
+        m_updateDialog->show();
+        m_updateDialog->raise();
+        m_updateDialog->activateWindow();
+        m_updateDialog->startCheck(false);
+        return;
+    }
+    auto *dlg = new UpdateDialog(this);
+    dlg->setAttribute(Qt::WA_DeleteOnClose);
+    m_updateDialog = dlg;
+    connect(dlg, &UpdateDialog::updateLaunched, this, [] {
+        QTimer::singleShot(0, qApp, [] {
+            for (QWidget *w : QApplication::topLevelWidgets())
+                w->close();
+            QCoreApplication::quit();
+        });
+    });
+    dlg->show();
+    dlg->startCheck(false);
 }
 
 QWidget *MainWindow::makeCard(const QString &title, QWidget *body)

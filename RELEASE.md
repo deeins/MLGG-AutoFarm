@@ -39,6 +39,40 @@ dist\release\MLGG-AutoFarm-v0.4.2\AutoFarm\                ← 组装目录，�
 > 公开仓库的 Release 会自动附带 `Source code (zip/tar.gz)`，删不掉。不想附源码
 > 只能私有仓库 / 双仓库 / CI 分离，见 §9。
 
+### 发布前测试更新器（不联网、不用先发 Release）
+
+新包还没上传时，用本地候选包 + 一份安装副本做沙箱测试：
+
+```powershell
+# 1) 打候选包（不发布）
+pwsh -File tools\release.ps1 -Version 0.4.3 -OutDir "$env:TEMP\rel"
+
+# 2) 准备安装副本（用 release 组装目录，或真实安装的拷贝）
+Copy-Item "dist\release\MLGG-AutoFarm-v0.4.2\AutoFarm" "$env:TEMP\af-old" -Recurse
+# 想测“保留用户配置”，先改副本里的 config.json / rules.txt / custom.json
+
+# 3) 跑测试：默认只 -WhatIf；-Apply 才在沙箱里真正替换
+pwsh -File tools\test_update.ps1 `
+    -InstalledDir "$env:TEMP\af-old" `
+    -PackageZip "$env:TEMP\rel\MLGG-AutoFarm-v0.4.3-win-x64.zip" `
+    -SumsFile "$env:TEMP\rel\SHA256SUMS.txt" `
+    -Apply -Rollback
+```
+
+它会逐项检查：版本号、用户 config/rules/custom 是否保留、冲突时 `rules.txt.new`、
+`.update\state.json`、上一版目录、回滚。全程只操作 `%TEMP%` 下的副本，不碰真实安装。
+
+也可以直接用更新器的测试接口：
+
+```powershell
+# 只看差异计划（不写盘）
+pwsh -File packaging\update.ps1 -AppDir "$env:TEMP\af-old" -FromZip <zip> -SumsFile <SHA256SUMS.txt> -WhatIf
+# 在副本上真正应用（不加 -WhatIf 就是应用）
+pwsh -File packaging\update.ps1 -AppDir "$env:TEMP\af-old" -FromZip <zip>
+# 同版本重装（测修复）
+pwsh -File packaging\update.ps1 -AppDir "$env:TEMP\af-old" -FromZip <zip> -Force
+```
+
 ### 打包参数
 
 | 参数 | 作用 |

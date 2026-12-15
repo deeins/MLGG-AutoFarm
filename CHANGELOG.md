@@ -212,6 +212,38 @@
   回填 e服路径 / 显示安装来源。
 - 子进程输出（配置器侧）走临时文件而不是管道，避开受限环境里 `CreatePipe` 失败。
 
+### 更新器（P0）
+
+- 新增 `update.bat` / `update.ps1`：查 GitHub Release → 下载 + sha256 校验 →
+  解包 → 逐文件三方比对 → 保留用户配置 → 整目录替换（上一版保留，可 `-Rollback`）。
+- 用户文件默认保留：`config.json`、`rules.txt`、`textmap\custom.json`、
+  `bot\data\scoring\*.xlsx`。`rules.txt` 有冲突时保留用户版，新版本写
+  `rules.txt.new`，并列出新增 / 修改 / 顺序变化的规则 id。
+- `rules.txt` 原始副本存 `.update\rules-<版本>.txt`；状态存 `.update\state.json`。
+- 参数：`-Check` / `-WhatIf` / `-FromZip` / `-Force` / `-Rollback` / `-Prerelease`。
+- 新增 `-AppDir`（对指定副本执行，发布前沙箱测试）和 `-SumsFile`
+  （离线用本地 `SHA256SUMS.txt` 校验）；资产没有 digest 时自动改用
+  Release 里的 `SHA256SUMS.txt`。
+- 新增 `tools\test_update.ps1`：把安装副本复制到 `%TEMP%`，自动跑
+  `-WhatIf` / 应用 / 回滚并逐项校验，不需要先把新包发到 Release。
+- 版本比较改为完整 SemVer：`0.5.0-rc.1 < 0.5.0-rc.2 < 0.5.0`，且
+  `0.5.0-rc.1 > 0.4.9`（忽略 `+build`）。当前是预发布版时不会提示降级到
+  旧稳定版；同号正式版发布后会提示升级。
+- 版本检查改为拉 `/releases` 列表按 SemVer 取最大（不再依赖 `/releases/latest`
+  的发布时间顺序）；`-Channel stable|beta`（`-Prerelease` 等同 beta）。
+- `-Check` 增加 15 分钟结果缓存（`.update\check-cache.json`），API 失败时回退
+  上次结果；`-NoCache` 强制刷新。新增 `-WaitPid`、`-Json`、`-ResultFile`。
+- 配置器「工具 → 检查更新」与启动自动检查（默认开，可在弹窗关闭）：
+  显示当前/最新版本、更新说明；提供「立即更新」「跳过此版本」「打开发布页」；
+  「启用预发布版（抢先体验）」复选框；选项存 `update-prefs.json`。
+- 「立即更新」会关闭配置器并拉起 `update.ps1 -WaitPid`，游戏需先退出。
+- 更新弹窗与「检查更新」入口的 46 条新文案补全日语/英语（lupdate 194 条全部完成）。
+- 旁路文件只给 `rules.txt`（`rules.txt.new`）和评分表（`*.new.xlsx`）；
+  `config.json` / `custom.json` 冲突时只保留用户版，不生成 `.new`。
+- `release.ps1` 把更新器打进发布包，并加进必需文件校验。
+- 用 v0.4.2 造 0.4.3 测试包验证：用户 config / rules / custom 保留、
+  `rules.txt.new` 生成、新文件加入、旧文件删除、版本号更新、重复执行幂等、回滚正常。
+
 ### 删除联接 / 卸载（配置器 UI）
 
 - 「连接游戏」底部新增两个按钮：

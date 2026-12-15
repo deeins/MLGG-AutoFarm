@@ -296,6 +296,11 @@ QPushButton#Primary:pressed {
     background: #2f6fd8;
 }
 
+QPushButton#Primary:disabled {
+    background: #223047;
+    color: #7e8da0;
+}
+
 /* ---------- 滚动条 ---------- */
 QScrollBar:vertical {
     background: transparent;

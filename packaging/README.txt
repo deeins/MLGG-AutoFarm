@@ -121,7 +121,49 @@ winhttp.dll、doorstop_config.ini、.doorstop_version 和 BepInEx 目录再安�
 - 战斗失败（DEFEAT / 战斗失败 / 敗北 / 击败）会自己暂停，不会继续空转。
 
 
-四、卸载
+四、升级
+----------------------------------------
+1. 退出游戏（更新期间不要启动游戏）。
+2. 在配置器里更新（推荐）：
+   - 启动配置器时默认自动检查一次；有新版会弹窗提示。
+     不想自动检查可在弹窗里取消「启动配置器时自动检查更新」。
+   - 左侧「工具 → 检查更新」可随时手动再次检查。
+   - 弹窗显示当前版本、最新版本、更新说明，提供：
+       立即更新 / 跳过此版本 / 打开发布页
+     「跳过此版本」只影响启动时的自动提示，手动检查仍会显示。
+   - 勾选「启用预发布版（抢先体验）」会同时检测 vX.Y.Z-rc.N 这类预发布版；
+     取版本号最大的候选，正式版优先于同号预发布。
+   - 点「立即更新」会关闭配置器并拉起 update.ps1；游戏必须先退出。
+   - 当前若是预发布版（例如 0.5.0-rc.1）：它比 0.4.x 稳定版新，不会提示降级；
+     等 0.5.0 正式版发布后才会提示升级到正式版。
+   - 选项保存在 AutoFarm\update-prefs.json（预发布开关、自动检查、跳过的版本）。
+3. 命令行：双击 AutoFarm\update.bat。
+4. 更新器会：查 GitHub Releases → 下载 zip 并校验 sha256 → 逐文件比对
+   （程序文件覆盖，用户配置保留）→ 整目录替换，上一版留在 AutoFarm.old-<版本>。
+5. 用户文件默认保留：
+   - bot\dist\config.json、bot\dist\rules.txt、bot\dist\textmap\custom.json、
+     bot\data\scoring\*.xlsx；
+   - 如果 rules.txt 你改过、新版本也改了：保留你的版本，新版本写到
+     rules.txt.new；控制台和 update.log 会列出新增/修改/顺序变化的规则 id。
+     想采用新规则就自己比对后替换，不替换也不会影响使用。
+6. 高级参数（一般用不到）：
+     update.bat -Check            只看有没有新版
+     update.bat -WhatIf           只打印计划，不写盘
+     update.bat -FromZip <zip>    用本地包（离线，或 GitHub 下载慢）
+     update.bat -Force            同版本也重装（修复被杀软删掉的文件）
+     update.bat -Rollback         回滚到上一版
+     update.bat -Prerelease       允许预发布版（等同 -Channel beta）
+     update.bat -Channel beta     稳定版 / 含预发布版（stable 默认）
+     update.bat -NoCache          跳过 15 分钟检查缓存，强制查 GitHub
+7. 日志在 AutoFarm\update.log；状态在 AutoFarm\.update\state.json、检查缓存
+   在 AutoFarm\.update\check-cache.json（不要手改）。
+8. 游戏或配置器在运行时更新会拒绝执行；更新期间目录会短暂改名为
+   AutoFarm.update-new / AutoFarm.old-<版本>，所以 AutoFarm 文件夹不要改名、不要放只读盘。
+9. 发版前自测：见仓库 RELEASE.md 的「发布前测试更新器」，用
+   tools\test_update.ps1 在临时副本上跑，不需要先发 Release。
+
+
+五、卸载
 ----------------------------------------
 两种方式，按需要选：
 
@@ -156,12 +198,15 @@ uninstall.bat 的删除规则：
 如果安装时备份过旧文件，会留下 *.autofarm-bak-*，可自行删除。
 
 
-五、目录说明
+六、目录说明
 ----------------------------------------
 AutoFarm\
   AutoFarmConfigurator.exe   配置器（双击运行）
   Qt6*.dll, platforms\, styles\   配置器运行库，不要删
   install.bat / uninstall.bat     安装 / 卸载（会调用同名 .ps1）
+  update.bat / update.ps1         检查并应用更新（保留用户配置，上一版可回滚）
+  .update\                        更新状态与规则原始副本（不要手改）
+  update.log                      更新日志（只记最近几次）
   README.txt                 本说明
   CHANGELOG.md               更新记录
   build-info.json            构建信息（反馈问题时可附上）
@@ -189,7 +234,7 @@ AutoFarm\
 不需要联网下载。升级/卸载时不用手动管这两个目录。
 
 
-六、常见问题
+七、常见问题
 ----------------------------------------
 Q: 配置器打不开 / 一闪而过？
    A: 确认 Qt6Core.dll、platforms\qwindows.dll 和 exe 在同一目录层级里
@@ -244,7 +289,7 @@ Q: 支持哪些分辨率 / 语言？
       如果装了改动很大的汉化补丁，看 textmap\textmap_miss.txt 补词即可。
 
 
-七、改脚本 / 调规则（进阶）
+八、改脚本 / 调规则（进阶）
 ----------------------------------------
 脚本是模块化的：真正的源码在 bot\scripts\ 下（17 个模块），
 bot\dist\logic.lua 只是按 build_order.txt 拼接出来的产物，不要手改。

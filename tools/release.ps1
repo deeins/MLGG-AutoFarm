@@ -532,11 +532,11 @@ if (-not $SkipBepInEx) {
     }
 }
 
-# 4.4 安装脚本 + 文档（.ps1 统一转成 UTF-8 BOM，Windows PowerShell 5.1 才不会乱码）
-foreach ($f in @('install.ps1', 'uninstall.ps1')) {
+# 4.4 安装/更新脚本 + 文档（.ps1 统一转成 UTF-8 BOM，Windows PowerShell 5.1 才不会乱码）
+foreach ($f in @('install.ps1', 'uninstall.ps1', 'update.ps1')) {
     Copy-TextWithBom (Join-Path $packDir $f) (Join-Path $app $f)
 }
-foreach ($f in @('install.bat', 'uninstall.bat')) {
+foreach ($f in @('install.bat', 'uninstall.bat', 'update.bat')) {
     Copy-Item -LiteralPath (Join-Path $packDir $f) -Destination $app -Force
 }
 
@@ -582,7 +582,8 @@ $required = @(
     'bot\tools\scoring\scoring_api.py',
     'bot\tools\python\python.exe',
     'bot\data\scoring\relics.xlsx',
-    'install.bat', 'install.ps1', 'uninstall.bat', 'uninstall.ps1', 'README.txt'
+    'install.bat', 'install.ps1', 'uninstall.bat', 'uninstall.ps1',
+    'update.bat', 'update.ps1', 'README.txt'
 )
 $missing = @($required | Where-Object { -not (Test-Path (Join-Path $app $_)) })
 if ($missing.Count -gt 0) { Die ("缺少文件: " + ($missing -join ', ')) }
