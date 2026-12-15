@@ -16,9 +16,9 @@ pwsh -File tools\release.ps1
 产物：
 
 ```
-dist\release\MLGG-AutoFarm-v0.4.2-win-x64.zip   64.4 MB   ← 上传这个
+dist\release\MLGG-AutoFarm-v0.4.3-win-x64.zip   64.5 MB   ← 上传这个
 dist\release\SHA256SUMS.txt                                ← 和 zip 一起上传
-dist\release\MLGG-AutoFarm-v0.4.2\AutoFarm\                ← 组装目录，可直接试装
+dist\release\MLGG-AutoFarm-v0.4.3\AutoFarm\                ← 组装目录，可直接试装
 ```
 
 > 包里的 `bot\dist\config.json` 来自 **`packaging\default-config.json`**（干净的默认值），
@@ -32,7 +32,7 @@ dist\release\MLGG-AutoFarm-v0.4.2\AutoFarm\                ← 组装目录，�
 
 上传到 GitHub Release：
 
-1. 打 tag：`git tag v0.4.2` → `git push --tags`
+1. 打 tag：`git tag v0.4.3` → `git push --tags`
 2. Releases → Draft a new release → 选 tag → 说明直接贴 `CHANGELOG.md` 对应段落
 3. 附件放 zip + `SHA256SUMS.txt`
 
@@ -101,7 +101,7 @@ pwsh -File packaging\update.ps1 -AppDir "$env:TEMP\af-old" -FromZip <zip> -Force
 ## 2. 发布物结构
 
 ```
-MLGG-AutoFarm-v0.4.2-win-x64.zip
+MLGG-AutoFarm-v0.4.3-win-x64.zip
 └─ AutoFarm\
    ├─ AutoFarmConfigurator.exe          配置器（双击运行，GUI 子系统无控制台）
    ├─ Qt6Core.dll / Qt6Gui.dll / ...    Qt 运行库
