@@ -1,5 +1,18 @@
 # 更新记录
 
+## 未发布 — 剧情选项前误点 Skip，选完退回普通模式
+
+### 修复
+
+- `story_close_menu_for_choice` 的 `click=MenuButton` 是“路径包含”匹配；
+  `MenuButtons/Container/SkipButton` 也包含 `MenuButton`，所以关菜单时误点了
+  SkipButton，把 Skip 从粉色（on）切回蓝色（off），选完选项就退回普通模式。
+- `story_close_menu_for_choice` 和 `story_menu` 改用精确
+  `clickpath=.../Scenario/UI/RightTop/Menu/Container/MenuButton`，不再命中 SkipButton。
+- Skip 图标状态检测（`StorySkipState` / `icon_adv_skip_0` 蓝/粉）未改动，仍然生效；
+  新 UI 里的 `FrameSkipButton` 是透明点击层，不是 Skip 开关。
+- 规则文件热加载生效，不需要重新编译插件或重启游戏。
+
 ## 未发布 — 2026-12-13 稳定性 / 200+ 区域 / 商店提速
 
 ### 摘要

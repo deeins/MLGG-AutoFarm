@@ -1,4 +1,4 @@
-﻿# ============================================================
+# ============================================================
 # 迷宫自动化规则（热加载，改完 1 秒内生效）
 # 响应预算：组件出现（可点）后 5 秒内必须执行点击。为了达标：
 #   wait      = 点击后等界面切换的最长时间（界面一变就提前继续）
@@ -58,12 +58,15 @@ wait=1.0
 cooldown=2.5
 
 # 选项出现时如果剧情菜单还开着，先关菜单再选项；否则选项会被菜单挡住
+# 注意：click=MenuButton 是「路径包含」匹配，会先命中
+# MenuButtons/Container/SkipButton（MenuButtons 里也含 MenuButton），
+# 结果把 Skip 开关点掉，选完选项就退回普通模式。这里必须用精确 clickpath。
 [rule]
 id=story_close_menu_for_choice
 dungeon=battle
 has=MenuButtons/Container/SkipButton
 has=Choce/Container/ChoiceElement
-click=MenuButton
+clickpath=Root Lifetime Scope/Layout Manager/Foreground Canvas/SafeArea/GameUi/Scenario/UI/RightTop/Menu/Container/MenuButton
 wait=0.6
 cooldown=2.5
 
@@ -82,7 +85,7 @@ dungeon=battle
 has=Scenario/UI/RightTop/Menu/Container/MenuButton
 not=MenuButtons/Container/SkipButton
 not=Choce/Container
-click=MenuButton
+clickpath=Root Lifetime Scope/Layout Manager/Foreground Canvas/SafeArea/GameUi/Scenario/UI/RightTop/Menu/Container/MenuButton
 wait=0.6
 cooldown=1.5
 
